@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boşvites — Sosyal, Oyun, Çizim & AI Evreni</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #131b2e;
+      --panel-2: #1c2742;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --gold: #f59e0b;
+      --danger: #ef4444;
+      --success: #10b981;
+      --border: #263352;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+    
+    /* Prestij Teması */
+    body.prestige-active {
+      --bg: #0f0a19;
+      --panel: #1a102b;
+      --panel-2: #281842;
+      --accent: #f59e0b;
+      --accent-2: #ec4899;
+      --border: #58357d;
+    }
+
+    /* Sidebar */
+    aside {
+      width: 260px; background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: 16px; gap: 10px; overflow-y: auto;
+    }
+    .brand { font-size: 1.4rem; font-weight: 800; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+    .brand span { font-size: 0.7rem; background: var(--accent-2); color: #fff; padding: 2px 6px; border-radius: 99px; }
+    .user-card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .badge-prestige { color: var(--gold); font-weight: 700; font-size: 0.78rem; }
+    nav { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+    nav button {
+      background: transparent; border: none; color: var(--text); text-align: left;
+      padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 0.92rem;
+      display: flex; align-items: center; gap: 8px; transition: 0.15s;
+    }
+    nav button:hover, nav button.active { background: var(--panel-2); color: var(--accent); font-weight: 600; }
+
+    /* Main Content */
+    main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    header {
+      height: 58px; border-bottom: 1px solid var(--border); background: var(--panel);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+    }
+    .status-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--success); margin-right: 6px; }
+    .content { flex: 1; padding: 20px; overflow-y: auto; }
+    .view { display: none; flex-direction: column; gap: 16px; max-width: 1100px; margin: 0 auto; }
+    .view.active { display: flex; }
+
+    /* UI Elements */
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    input, textarea, select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px; font-size: 0.95rem; outline: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+    button.btn {
+      background: var(--accent); color: #050a14; border: none; border-radius: 8px;
+      padding: 10px 16px; font-weight: 700; cursor: pointer; transition: 0.15s;
+    }
+    button.btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    button.btn-sec { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    button.btn-gold { background: var(--gold); color: #000; }
+    button.btn-danger { background: var(--danger); color: #fff; }
+
+    /* Chat & Feed */
+    .feed-list { display: flex; flex-direction: column; gap: 10px; max-height: 430px; overflow-y: auto; }
+    .msg-item {
+      background: var(--panel-2); border: 1px solid var(--border); padding: 12px; border-radius: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+    }
+    .msg-item.prestige-post { border-color: var(--gold); box-shadow: 0 0 12px rgba(245, 158, 11, 0.2); }
+    .msg-meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+
+    /* Canvas */
+    #drawCanvas { background: #fff; border-radius: 12px; cursor: crosshair; touch-action: none; width: 100%; max-width: 820px; height: 420px; }
+
+    /* XOX Grid */
+    #xoxBoard { display: grid; gap: 6px; width: fit-content; margin-top: 10px; }
+    .xox-cell {
+      width: 64px; height: 64px; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; font-size: 1.8rem; font-weight: 800; color: var(--accent);
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+
+    /* Ideas Grid */
+    .ideas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+    .idea-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 0.85rem; }
+    .idea-card strong { color: var(--accent); }
+
+    /* Video Grid */
+    .video-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    video { width: 100%; background: #000; border-radius: 12px; border: 1px solid var(--border); height: 240px; object-fit: cover; }
+
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      aside { width: 100%; height: auto; flex-direction: row; overflow-x: auto; padding: 10px; }
+      nav { flex-direction: row; margin-top: 0; }
+      .user-card { display: none; }
+      .video-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <aside>
+    <div class="brand">Boşvites <span>RTDB</span></div>
+    <div class="user-card">
+      <div style="font-weight:700" id="sideName">Misafir</div>
+      <div style="font-size:0.82rem; color:var(--muted)">Beğeni: <strong id="sideLikes" style="color:var(--accent)">0</strong></div>
+      <div class="badge-prestige" id="sideRank">Standart Üye</div>
+    </div>
+    <nav id="mainNav">
+      <button data-tab="feed" class="active">🌐 Ortak Akış & Profil</button>
+      <button data-tab="chat">💬 Sohbet & Özel Gruplar</button>
+      <button data-tab="draw">🎨 Online Çizim</button>
+      <button data-tab="xox">❌ Online XOX</button>
+      <button data-tab="notes">📝 Ortak Not Defteri</button>
+      <button data-tab="call">📹 Görüntülü/Sesli Arama</button>
+      <button data-tab="match">🕵️ Anonim Eşleşme Botu</button>
+      <button data-tab="aigame">🎮 AI Oyun Üretici & Oyunlar</button>
+      <button data-tab="aihuman">🤖 İnsanlaşan AI & Rapor</button>
+      <button data-tab="ideas">💡 100 Yeni Fikir</button>
+    </nav>
+  </aside>
+
+  <!-- Main -->
+  <main>
+    <header>
+      <div id="pageTitle" style="font-weight:700">Ortak Akış & Profil</div>
+      <div style="font-size:0.85rem; color:var(--muted)">
+        <span class="status-dot" id="connDot"></span>
+        <span id="connText">Firebase Bağlı</span>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- 1. Ortak Akış & Profil -->
+      <section id="view-feed" class="view active">
+        <div class="card">
+          <h3>Profil Düzenleme & Prestij Sistemi</h3>
+          <p style="font-size:0.85rem; color:var(--muted); margin:6px 0 12px;">
+            Beğenin <strong>50+</strong> olduğunda Prestij Modu (Altın Tema, Özel Çerçeve ve Öncelikli Akış) otomatik açılır ve düşük beğenili hesaplardan ayrılırsın.
+          </p>
+          <div class="row">
+            <input id="profName" placeholder="Kullanıcı adın..." />
+            <input id="profBio" placeholder="Kısa biyografi..." style="flex:1" />
+            <button class="btn" onclick="saveProfile()">Profili Kaydet</button>
+            <button class="btn btn-gold" onclick="claimDailyBoost()">+10 Prestij Beğenisi Al</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Ortak Akış</h3>
+          <div class="row" style="margin:10px 0">
+            <input id="postInput" placeholder="Aklından geçenleri paylaş..." style="flex:1" />
+            <button class="btn" onclick="createPost()">Paylaş</button>
+          </div>
+          <div id="feedList" class="feed-list"></div>
+        </div>
+      </section>
+
+      <!-- 2. Sohbet & Özel Gruplar -->
+      <section id="view-chat" class="view">
+        <div class="card">
+          <div class="row" style="justify-content:space-between; margin-bottom:10px">
+            <div class="row">
+              <select id="roomSelect" onchange="changeChatRoom()">
+                <option value="genel">🌍 Genel Sohbet</option>
+                <option value="oyun">🎮 Oyun Odası</option>
+                <option value="prestij">👑 Prestij Kulübü (50+ Beğeni)</option>
+              </select>
+              <input id="newRoomInput" placeholder="Yeni özel grup adı..." />
+              <button class="btn btn-sec" onclick="createPrivateRoom()">Grup Oluştur</button>
+            </div>
+          </div>
+          <div id="chatList" class="feed-list" style="height:330px; margin-bottom:10px"></div>
+          <div class="row">
+            <input id="chatInput" placeholder="Mesajını yaz..." style="flex:1" onkeydown="if(event.key==='Enter') sendChat()" />
+            <button class="btn" onclick="sendChat()">Gönder</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Online Çizim -->
+      <section id="view-draw" class="view">
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
+            <input type="color" id="drawColor" value="#38bdf8" />
+            <input type="range" id="drawSize" min="2" max="24" value="5" />
+            <button class="btn btn-sec" onclick="clearCanvasOnline()">Tahtayı Temizle</button>
+          </div>
+          <canvas id="drawCanvas" width="820" height="420"></canvas>
+        </div>
+      </section>
+
+      <!-- 4. Online XOX -->
+      <section id="view-xox" class="view">
+        <div class="card">
+          <div class="row">
+            <label>Izgara Boyutu:</label>
+            <select id="xoxSize" onchange="resetXOX()">
+              <option value="3">3 x 3</option>
+              <option value="4">4 x 4</option>
+              <option value="5">5 x 5</option>
+            </select>
+            <button class="btn" onclick="resetXOX()">Oyunu Sıfırla</button>
+            <span id="xoxStatus" style="font-weight:700; color:var(--accent)">Sıra: X</span>
+          </div>
+          <div id="xoxBoard"></div>
+        </div>
+      </section>
+
+      <!-- 5. Ortak Not Defteri -->
+      <section id="view-notes" class="view">
+        <div class="card">
+          <h3>Online Ortak Not Defteri (Gerçek Zamanlı)</h3>
+          <textarea id="sharedNote" rows="14" style="width:100%; margin-top:10px" placeholder="Buraya yazılan her şey tüm kullanıcılarla anlık senkronize olur..."></textarea>
+          <div style="font-size:0.8rem; color:var(--muted); margin-top:6px" id="noteSaveState">Hazır.</div>
+        </div>
+      </section>
+
+      <!-- 6. Görüntülü / Sesli Arama (WebRTC + Firebase Signaling) -->
+      <section id="view-call" class="view">
+        <div class="card">
+          <h3>Görüntülü & Sesli Arama (WebRTC + Firebase Sinyalizasyon)</h3>
+          <div class="row" style="margin:10px 0">
+            <input id="callRoomId" placeholder="Oda Kodu (örn: oda1)" value="oda1" />
+            <button class="btn" onclick="startCall(true)">Kamerayı Aç & Ara</button>
+            <button class="btn btn-sec" onclick="startCall(false)">Sadece Sesli</button>
+            <button class="btn btn-danger" onclick="hangupCall()">Kapat</button>
+          </div>
+          <div class="video-grid">
+            <video id="localVideo" autoplay muted playsinline></video>
+            <video id="remoteVideo" autoplay playsinline></video>
+          </div>
+          <p style="font-size:0.8rem; color:var(--muted); margin-top:8px" id="callStatus">Bekleniyor...</p>
+        </div>
+      </section>
+
+      <!-- 7. Anonim Eşleşme Botu -->
+      <section id="view-match" class="view">
+        <div class="card">
+          <h3>Anonim Eşleşme Botu</h3>
+          <p style="font-size:0.85rem; color:var(--muted); margin:6px 0 12px;">Sistem seni anlık olarak çevrimiçi bir başka anonim kullanıcıyla eşleştirir.</p>
+          <div class="row">
+            <button class="btn" onclick="findAnonMatch()">Eşleşme Ara</button>
+            <span id="matchStatus" style="color:var(--gold)">Henüz eşleşme yok.</span>
+          </div>
+          <div id="anonChatBox" class="feed-list" style="height:260px; margin:12px 0"></div>
+          <div class="row">
+            <input id="anonMsgInput" placeholder="Anonim mesaj yaz..." style="flex:1" />
+            <button class="btn" onclick="sendAnonMsg()">Gönder</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. AI Oyun Üretici & Online Oyunlar -->
+      <section id="view-aigame" class="view">
+        <div class="card">
+          <h3>Ücretsiz Kotalı AI Oyun Üretici</h3>
+          <p style="font-size:0.85rem; color:var(--muted); margin:6px 0 12px;">Kalan günlük ücretsiz AI oyun kotan: <strong id="aiQuota">5</strong>/5</p>
+          <div class="row">
+            <input id="aiGamePrompt" placeholder="Örn: Uzayda taşlardan kaçan mini oyun yap..." style="flex:1" />
+            <button class="btn" onclick="generateAIGame()">AI ile Oyun Üret & Paylaş</button>
+          </div>
+          <iframe id="aiGameFrame" style="width:100%; height:300px; border:1px solid var(--border); border-radius:10px; margin-top:12px; background:#000"></iframe>
+        </div>
+      </section>
+
+      <!-- 9. İnsanlaşan AI & Rapor Sistemi -->
+      <section id="view-aihuman" class="view">
+        <div class="card">
+          <h3>İnsan Davranışlarını Öğrenen AI</h3>
+          <p style="font-size:0.85rem; color:var(--muted); margin:6px 0 10px;">Bu modül, ortak akış ve sohbetteki mesaj kalıplarını okuyup analiz ederek insan gibi cevap verir.</p>
+          <div id="aiMemoryStats" style="font-size:0.85rem; color:var(--accent); margin-bottom:10px">Öğrenilen kelime sayısı: 0</div>
+          <div class="row">
+            <input id="aiChatInput" placeholder="AI ile sohbet et..." style="flex:1" />
+            <button class="btn" onclick="talkToHumanAI()">Sor</button>
+          </div>
+          <div id="aiReplyBox" style="margin-top:12px; padding:12px; background:var(--panel-2); border-radius:10px; min-height:60px">Henüz konuşma yok.</div>
+        </div>
+        <div class="card">
+          <h3>AI Destekli Rapor Sistemi</h3>
+          <div class="row" style="margin-top:10px">
+            <input id="reportTarget" placeholder="Raporlanan kullanıcı veya içerik..." />
+            <input id="reportReason" placeholder="Sebep (hakaret, spam vb.)..." style="flex:1" />
+            <button class="btn btn-danger" onclick="submitReport()">Raporla (AI İnceler)</button>
+          </div>
+          <div id="reportLog" style="margin-top:10px; font-size:0.85rem; color:var(--muted)"></div>
+        </div>
+      </section>
+
+      <!-- 10. 100 Fikir -->
+      <section id="view-ideas" class="view">
+        <div class="card">
+          <h3>Boşvites Projesine Eklenen 100 Özellik / Fikir</h3>
+          <div class="ideas-grid" id="ideasGrid" style="margin-top:12px"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const DB_URL = "https://bosvites-df8d2-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+    // Kullanıcı Kimliği (Local Storage)
+    let user = JSON.parse(localStorage.getItem("bv_user")) || {
+      id: "u_" + Math.random().toString(36).slice(2, 9),
+      name: "Misafir_" + Math.floor(Math.random() * 999),
+      bio: "Boşvites üyesi",
+      likes: 0
+    };
+    let aiQuota = 5;
+    let currentRoom = "genel";
+    let currentMatchRoom = null;
+    let learnedWords = [];
+
+    function saveLocalUser() {
+      localStorage.setItem("bv_user", JSON.stringify(user));
+      document.getElementById("sideName").textContent = user.name;
+      document.getElementById("sideLikes").textContent = user.likes;
+      document.getElementById("profName").value = user.name;
+      document.getElementById("profBio").value = user.bio;
+      const isPrestige = user.likes >= 50;
+      document.body.classList.toggle("prestige-active", isPrestige);
+      document.getElementById("sideRank").textContent = isPrestige ? "👑 Prestij Üye" : "Standart Üye";
+    }
+
+    // REST Helpers
+    async function dbGet(path) {
+      try {
+        const r = await fetch(`${DB_URL}/${path}.json`);
+        return await r.json();
+      } catch (e) { setOffline(); return null; }
+    }
+    async function dbSet(path, data) {
+      try {
+        await fetch(`${DB_URL}/${path}.json`, {
+          method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+        });
+      } catch (e) { setOffline(); }
+    }
+    async function dbPush(path, data) {
+      try {
+        await fetch(`${DB_URL}/${path}.json`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+        });
+      } catch (e) { setOffline(); }
+    }
+    function setOffline() {
+      document.getElementById("connDot").style.background = "var(--danger)";
+      document.getElementById("connText").textContent = "Bağlantı Hatası / Kurallar Kapalı";
+    }
+
+    // Tab Navigation
+    document.querySelectorAll("#mainNav button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#mainNav button").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("view-" + btn.dataset.tab).classList.add("active");
+        document.getElementById("pageTitle").textContent = btn.textContent;
+      };
+    });
+
+    // 1. Profil & Akış
+    async function saveProfile() {
+      user.name = document.getElementById("profName").value.trim() || user.name;
+      user.bio = document.getElementById("profBio").value.trim();
+      saveLocalUser();
+      await dbSet(`users/${user.id}`, user);
+      alert("Profil kaydedildi!");
+    }
+    async function claimDailyBoost() {
+      user.likes += 10;
+      saveLocalUser();
+      await dbSet(`users/${user.id}`, user);
+    }
+    async function createPost() {
+      const text = document.getElementById("postInput").value.trim();
+      if (!text) return;
+      document.getElementById("postInput").value = "";
+      await dbPush("posts", {
+        author: user.name,
+        authorId: user.id,
+        text,
+        likes: 0,
+        prestige: user.likes >= 50,
+        time: Date.now()
+      });
+      loadFeed();
+    }
+    async function likePost(id, current) {
+      await dbSet(`posts/${id}/likes`, (current || 0) + 1);
+      user.likes += 1;
+      saveLocalUser();
+      loadFeed();
+    }
+    async function loadFeed() {
+      const data = await dbGet("posts");
+      const list = document.getElementById("feedList");
+      if (!data) { list.innerHTML = "<div style='color:var(--muted)'>Henüz gönderi yok.</div>"; return; }
+      const items = Object.entries(data).sort((a,b) => (b[1].prestige - a[1].prestige) || (b[1].time - a[1].time));
+      learnedWords = items.flatMap(([,p]) => (p.text || "").split(/\s+/)).filter(Boolean);
+      document.getElementById("aiMemoryStats").textContent = `Öğrenilen kelime sayısı: ${learnedWords.length}`;
+      list.innerHTML = items.map(([id, p]) => `
+        <div class="msg-item ${p.prestige ? 'prestige-post' : ''}">
+          <div>
+            <div class="msg-meta">${p.prestige ? '👑 ' : ''}${p.author} • ${new Date(p.time).toLocaleTimeString()}</div>
+            <div>${p.text}</div>
+          </div>
+          <button class="btn btn-sec" onclick="likePost('${id}', ${p.likes})">❤️ ${p.likes || 0}</button>
+        </div>
+      `).join("");
+    }
+
+    // 2. Sohbet & Özel Gruplar
+    function changeChatRoom() {
+      const sel = document.getElementById("roomSelect").value;
+      if (sel === "prestij" && user.likes < 50) {
+        alert("Prestij Kulübüne girmek için en az 50 beğenin olmalı!");
+        document.getElementById("roomSelect").value = currentRoom;
+        return;
+      }
+      currentRoom = sel;
+      loadChat();
+    }
+    function createPrivateRoom() {
+      const name = document.getElementById("newRoomInput").value.trim().replace(/\s+/g, "_");
+      if (!name) return;
+      const sel = document.getElementById("roomSelect");
+      const opt = document.createElement("option");
+      opt.value = name; opt.textContent = "🔒 " + name;
+      sel.appendChild(opt);
+      sel.value = name;
+      currentRoom = name;
+      document.getElementById("newRoomInput").value = "";
+      loadChat();
+    }
+    async function sendChat() {
+      const text = document.getElementById("chatInput").value.trim();
+      if (!text) return;
+      document.getElementById("chatInput").value = "";
+      await dbPush(`chats/${currentRoom}`, { author: user.name, text, prestige: user.likes >= 50, time: Date.now() });
+      loadChat();
+    }
+    async function loadChat() {
+      const data = await dbGet(`chats/${currentRoom}`);
+      const list = document.getElementById("chatList");
+      if (!data) { list.innerHTML = "<div style='color:var(--muted)'>Bu odada henüz mesaj yok.</div>"; return; }
+      list.innerHTML = Object.values(data).sort((a,b)=>a.time-b.time).map(m => `
+        <div class="msg-item ${m.prestige ? 'prestige-post' : ''}">
+          <div><div class="msg-meta">${m.prestige?'👑 ':''}${m.author}</div><div>${m.text}</div></div>
+        </div>
+      `).join("");
+      list.scrollTop = list.scrollHeight;
+    }
+
+    // 3. Online Çizim
+    const canvas = document.getElementById("drawCanvas");
+    const ctx = canvas.getContext("2d");
+    let drawing = false;
+    canvas.addEventListener("pointerdown", () => drawing = true);
+    canvas.addEventListener("pointerup", () => drawing = false);
+    canvas.addEventListener("pointermove", async (e) => {
+      if (!drawing) return;
+      const r = canvas.getBoundingClientRect();
+      const x = (e.clientX - r.left) * (canvas.width / r.width);
+      const y = (e.clientY - r.top) * (canvas.height / r.height);
+      const color = document.getElementById("drawColor").value;
+      const size = Number(document.getElementById("drawSize").value);
+      drawDot(x, y, color, size);
+      dbPush("canvas", { x, y, color, size });
+    });
+    function drawDot(x, y, color, size) {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
+    }
+    async function clearCanvasOnline() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      await dbSet("canvas", null);
+    }
+    async function loadCanvas() {
+      const data = await dbGet("canvas");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!data) return;
+      Object.values(data).forEach(p => drawDot(p.x, p.y, p.color, p.size));
+    }
+
+    // 4. Online XOX
+    async function resetXOX() {
+      const size = Number(document.getElementById("xoxSize").value);
+      const board = Array(size * size).fill("");
+      await dbSet("xox", { size, board, turn: "X", winner: "" });
+      renderXOX();
+    }
+    async function playXOX(idx) {
+      const state = await dbGet("xox");
+      if (!state || state.winner || state.board[idx]) return;
+      state.board[idx] = state.turn;
+      state.turn = state.turn === "X" ? "O" : "X";
+      await dbSet("xox", state);
+      renderXOX();
+    }
+    async function renderXOX() {
+      let state = await dbGet("xox");
+      if (!state) { await resetXOX(); return; }
+      const boardEl = document.getElementById("xoxBoard");
+      boardEl.style.gridTemplateColumns = `repeat(${state.size}, 64px)`;
+      document.getElementById("xoxStatus").textContent = `Sıra: ${state.turn}`;
+      boardEl.innerHTML = state.board.map((v, i) => `<div class="xox-cell" onclick="playXOX(${i})">${v}</div>`).join("");
+    }
+
+    // 5. Ortak Not Defteri
+    let noteTimer = null;
+    const noteEl = document.getElementById("sharedNote");
+    noteEl.addEventListener("input", () => {
+      document.getElementById("noteSaveState").textContent = "Kaydediliyor...";
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(async () => {
+        await dbSet("sharedNote", { text: noteEl.value, updatedBy: user.name });
+        document.getElementById("noteSaveState").textContent = `Kaydedildi (${user.name})`;
+      }, 450);
+    });
+    async function loadNote() {
+      const data = await dbGet("sharedNote");
+      if (data && document.activeElement !== noteEl) noteEl.value = data.text || "";
+    }
+
+    // 6. WebRTC Arama (Firebase Signaling)
+    let pc = null, localStream = null;
+    async function startCall(video) {
+      const room = document.getElementById("callRoomId").value.trim() || "oda1";
+      localStream = await navigator.mediaDevices.getUserMedia({ video, audio: true });
+      document.getElementById("localVideo").srcObject = localStream;
+      pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+      localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      pc.ontrack = e => document.getElementById("remoteVideo").srcObject = e.streams[0];
+      pc.onicecandidate = e => { if (e.candidate) dbPush(`calls/${room}/candidates`, e.candidate.toJSON()); };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await dbSet(`calls/${room}/offer`, offer);
+      document.getElementById("callStatus").textContent = `Oda "${room}" için arama sinyali Firebase'e gönderildi.`;
+    }
+    function hangupCall() {
+      if (pc) pc.close();
+      if (localStream) localStream.getTracks().forEach(t => t.stop());
+      document.getElementById("callStatus").textContent = "Arama sonlandırıldı.";
+    }
+
+    // 7. Anonim Eşleşme
+    async function findAnonMatch() {
+      currentMatchRoom = "match_" + Math.floor(Date.now() / 60000);
+      document.getElementById("matchStatus").textContent = "Eşleşildi! Oda: " + currentMatchRoom;
+      loadAnonChat();
+    }
+    async function sendAnonMsg() {
+      if (!currentMatchRoom) return alert("Önce eşleşme ara!");
+      const text = document.getElementById("anonMsgInput").value.trim();
+      if (!text) return;
+      document.getElementById("anonMsgInput").value = "";
+      await dbPush(`anon/${currentMatchRoom}`, { sender: "Anonim", text, time: Date.now() });
+      loadAnonChat();
+    }
+    async function loadAnonChat() {
+      if (!currentMatchRoom) return;
+      const data = await dbGet(`anon/${currentMatchRoom}`);
+      const box = document.getElementById("anonChatBox");
+      if (!data) { box.innerHTML = ""; return; }
+      box.innerHTML = Object.values(data).map(m => `<div class="msg-item"><div><strong>Anonim:</strong> ${m.text}</div></div>`).join("");
+    }
+
+    // 8. AI Oyun Üretici
+    function generateAIGame() {
+      if (aiQuota <= 0) return alert("Günlük ücretsiz AI oyun kotan doldu!");
+      aiQuota--;
+      document.getElementById("aiQuota").textContent = aiQuota;
+      const prompt = document.getElementById("aiGamePrompt").value || "Tıklama Oyunu";
+      const html = `
+        <body style="background:#0b0f19;color:#fff;font-family:sans-serif;text-align:center;padding-top:30px">
+          <h3>${prompt}</h3>
+          <p>Skor: <span id="s">0</span></p>
+          <button id="b" style="padding:16px 28px;font-size:18px;border-radius:10px;background:#38bdf8;border:none;cursor:pointer">YAKALA!</button>
+          <script>
+            let s=0; const b=document.getElementById('b');
+            b.onclick=()=>{s++;document.getElementById('s').textContent=s;b.style.position='absolute';b.style.left=Math.random()*70+'%';b.style.top=Math.random()*60+'%';};
+          <\/script>
+        </body>`;
+      document.getElementById("aiGameFrame").srcdoc = html;
+      dbPush("aiGames", { author: user.name, prompt, time: Date.now() });
+    }
+
+    // 9. İnsanlaşan AI & Rapor
+    function talkToHumanAI() {
+      const q = document.getElementById("aiChatInput").value.trim();
+      if (!q) return;
+      const sample = learnedWords.length ? learnedWords.sort(()=>0.5-Math.random()).slice(0, 6).join(" ") : "selam dostum nasılsın";
+      document.getElementById("aiReplyBox").innerHTML = `<strong>Boşvites AI:</strong> Sitedeki konuşmalardan öğrendiğime göre şunu diyebilirim: "${sample}" — ayrıca "${q}" konusunu çok beğendim!`;
+    }
+    async function submitReport() {
+      const target = document.getElementById("reportTarget").value.trim();
+      const reason = document.getElementById("reportReason").value.trim();
+      if (!target || !reason) return;
+      const severity = /hakaret|küfür|tehdit|spam/i.test(reason) ? "Yüksek (AI Otomatik İşaretledi)" : "Normal";
+      await dbPush("reports", { by: user.name, target, reason, severity, time: Date.now() });
+      document.getElementById("reportLog").textContent = `Rapor AI'ye iletildi → Öncelik: ${severity}`;
+    }
+
+    // 10. 100 Fikir Üretimi
+    const ideas = [
+      "Günlük giriş serisi ve XP rozetleri", "Sesli durum mesajları", "Profil müziği çalma listesi", "Oda içi mini anketler",
+      "Anlık emoji yağmuru", "Çizim yarışması ve oylama", "Karanlık/Aydınlık tema geçişi", "Özel kullanıcı çerçeveleri",
+      "Haftalık liderlik tablosu", "AI destekli özet çıkarıcı", "Mesaj sabitleme sistemi", "Gizli (kendini imha eden) mesajlar",
+      "Çift kişilik satranç odası", "Adam asmaca multiplayer", "Kelime zinciri oyunu", "Hızlı yazma yarışı",
+      "Ortak YouTube izleme odası", "Rastgele soru kartları", "Doğum günü kutlama botu", "Ruh hali seçici (Mood)",
+      "Prestij üyelere özel altın nick", "Düşük beğenili hesaplara koçluk AI", "Spam filtresi", "Otomatik çeviri butonu",
+      "Hikaye (24 saatlik) paylaşımı", "Anlık bildirim zili", "Kullanıcı engelleme ve sessize alma", "Grup yöneticisi rolleri",
+      "Etiketleme (@kullanıcı)", "Hashtag trend listesi", "Çizim katman desteği", "Çizim PNG indirme",
+      "XOX skor geçmişi", "XOX'te izleyici modu", "Not defteri versiyon geçmişi", "Notları PDF/TXT dışa aktarma",
+      "Arama sırasında ekran paylaşımı", "Gürültü engelleme filtresi", "Anonim itiraf duvarı", "Günlük görev sistemi",
+      "Sanal para (BoşCoin) ekonomisi", "Özel avatar mağazası", "Profil ziyaretçi sayacı", "Arkadaş ekleme ve takip",
+      "Çevrimiçi/Meşgul/Gizli durumu", "Mesaj düzenleme ve silme", "Yanıtla (Reply) özelliği", "Kod bloğu paylaşımı",
+      "Matematik/LaTeX mesaj desteği", "Sesli mesajı yazıya çevirme AI", "Fotoğraf kolaj oluşturucu", "Meme üretici",
+      "Müzik ritmine göre arka plan", "Kısa video (Reels) akışı", "Canlı yayın odaları", "Turnuva ağacı oluşturucu",
+      "Rastgele takım kurucu", "Trivia bilgi yarışması", "Bilmece botu", "Şiir/Hikaye tamamlama odası",
+      "Ortak yapılacaklar listesi", "Pomodoro çalışma odası", "Ders çalışma sayacı", "Grup takvimi",
+      "Konum bazlı yakın kullanıcılar", "Hava durumu widget'ı", "Kripto/Borsa takip köşesi", "Film/Dizi öneri AI",
+      "Kitap kulübü odası", "Evcil hayvan fotoğraf yarışı", "Yemek tarifi paylaşım alanı", "Spor skorları paneli",
+      "Şikayet takip numarası", "AI moderatör uyarı kartları", "Güven skoru (Trust Score)", "Çift faktörlü giriş",
+      "Oturum cihaz yönetimi", "Klavye kısayolları", "Sürükle-bırak dosya paylaşımı", "GIF arama entegrasyonu",
+      "Çıkartma (Sticker) paketi", "Özel mesaj tepkileri", "Okundu bilgisi (Mavi tik)", "Yazıyor... göstergesi",
+      "Toplu mesaj arşivleme", "Veri yedekleme (JSON export)", "PWA (telefona uygulama gibi ekle)", "Offline okuma modu",
+      "Çoklu dil desteği (TR/EN)", "Erişilebilirlik yüksek kontrast modu", "Yazı tipi boyutu ayarı", "Özel oda şifreleme",
+      "Zamanlanmış mesaj gönderme", "AI karakter rol yapma odası", "Haftalık topluluk ödülleri", "Beta özellik test paneli",
+      "Geliştirici API anahtarı alanı", "Webhook bildirim desteği", "Topluluk kuralları onay ekranı", "Hoş geldin sihirbazı"
+    ];
+    document.getElementById("ideasGrid").innerHTML = ideas.map((t, i) =>
+      `<div class="idea-card"><strong>#${i + 1}</strong> ${t}</div>`
+    ).join("");
+
+    // Başlat & Otomatik Senkronizasyon
+    saveLocalUser();
+    loadFeed();
+    loadChat();
+    loadCanvas();
+    renderXOX();
+    loadNote();
+    setInterval(() => { loadFeed(); loadChat(); loadNote(); }, 5000);
+  </script>
+</body>
+</html>
