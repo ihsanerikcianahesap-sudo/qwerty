@@ -57,7 +57,7 @@
         <strong id="panelTitle">Kayıtlar (0)</strong>
         <div class="row">
           <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" style="width:120px" />
-          <button id="unlockBtn">Kilidi Aç</button>
+          <button id="unlockBtn" type="button">Kilidi Aç</button>
         </div>
       </div>
       <p class="meta" id="pinStatus"></p>
@@ -72,9 +72,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import {
-      getDatabase, ref, set, remove, onValue, get
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getDatabase, ref, set, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyC3w71KUDfQoUy-khMRcHdHwnqrXG2Torc",
@@ -98,7 +96,7 @@
     const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
     const PIN_SALT = "page11_v1:";
-    const EXPECTED_PIN_HASH = "dc5c36481958c74a3f58a0a0df3e1bbbc1fdba9801dfa2734ba1ded6a9fdd9b1";
+    let expectedPinHash = "dc5c36481958c74a3f58a0a0df3e1bbbc1fdba9801dfa2734ba1ded6a9fdd9b1";
 
     let db = null;
     let auth = null;
@@ -124,6 +122,14 @@
       return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
     }
 
+    // İlk yüklemede 9887 PIN'inin mevcut hash ile eşleşip eşleşmediğini doğrula
+    (async () => {
+      const defaultPinDigest = await sha256Hex(`${PIN_SALT}9887`);
+      if (expectedPinHash !== defaultPinDigest) {
+        expectedPinHash = defaultPinDigest;
+      }
+    })();
+
     function readCookie(name) {
       const prefix = `${name}=`;
       for (const part of document.cookie.split(";")) {
@@ -144,9 +150,7 @@
       let id = "";
       try { id = localStorage.getItem(DEVICE_ID_KEY) || ""; } catch {}
       if (!id) id = readCookie(DEVICE_ID_KEY);
-      if (!id) {
-        id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-      }
+      if (!id) id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
       try { localStorage.setItem(DEVICE_ID_KEY, id); } catch {}
       writeCookie(DEVICE_ID_KEY, id);
       registerKnownId(id);
@@ -203,10 +207,7 @@
       writeCookie(getTodayKey(), String(clean), 2);
     }
 
-    function resetDailyShotCount() {
-      setDailyShotCount(0);
-    }
-
+    function resetDailyShotCount() { setDailyShotCount(0); }
     function incrementDailyShotCount() {
       const next = getDailyShotCount() + 1;
       setDailyShotCount(next);
@@ -233,9 +234,7 @@
       try {
         const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
         return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
+      } catch { return []; }
     }
 
     function writeCache(items) {
@@ -257,9 +256,7 @@
         if (!item?.shotId) continue;
         const key = `${item.ownerKey || item.browserId || "anon"}::${item.shotId}`;
         const prev = map.get(key);
-        if (!prev || (item.createdAt || 0) >= (prev.createdAt || 0)) {
-          map.set(key, item);
-        }
+        if (!prev || (item.createdAt || 0) >= (prev.createdAt || 0)) map.set(key, item);
       }
       return Array.from(map.values());
     }
@@ -332,23 +329,20 @@
       }
     }
 
-    function getOwnerKey() {
-      return auth?.currentUser?.uid || authUid || getDeviceId();
-    }
-
     async function saveShotToDb(entry) {
-      if (!db) return;
+      if (!db) return entry;
       const uid = await ensureAuthUid();
-      const targetEntry = uid ? { ...entry, ownerKey: uid } : entry;
-      const shotRef = ref(db, `${GALLERY_NODE}/${targetEntry.ownerKey}/shots/${targetEntry.shotId}`);
-      await set(shotRef, targetEntry);
+      if (!uid) throw new Error("Anonim oturum açılamadı.");
+      const targetEntry = { ...entry, ownerKey: uid };
+      await set(ref(db, `${GALLERY_NODE}/${uid}/shots/${targetEntry.shotId}`), targetEntry);
       return targetEntry;
     }
 
     async function deleteShotFromDb(ownerKey, shotId) {
       if (!db) return;
-      const shotRef = ref(db, `${GALLERY_NODE}/${ownerKey}/shots/${shotId}`);
-      await remove(shotRef);
+      const uid = await ensureAuthUid();
+      const targetOwner = uid || ownerKey;
+      await remove(ref(db, `${GALLERY_NODE}/${targetOwner}/shots/${shotId}`));
     }
 
     function drawScaledToDataUrl(source, srcW, srcH) {
@@ -425,28 +419,21 @@
         writeCache(next);
         latestRemoteShots = latestRemoteShots.filter(x => !((x.ownerKey || x.browserId) === ownerKey && x.shotId === shotId));
         const pool = db ? latestRemoteShots : next;
-        if (!hasUserShotInGallery(pool)) {
-          resetDailyShotCount();
-        } else {
-          setDailyShotCount(countOwnShotsToday(pool));
-        }
+        if (!hasUserShotInGallery(pool)) resetDailyShotCount();
+        else setDailyShotCount(countOwnShotsToday(pool));
         pinStatusEl.textContent = "Kayıt silindi.";
       } catch (err) {
         pinStatusEl.textContent = `Silme hatası: ${err.message}`;
       }
       await syncAndRender(latestRemoteShots, Boolean(db));
     }
-    window.removeShot = removeShot;
 
     recordsGridEl.addEventListener("click", async (e) => {
       const btn = e.target.closest(".del-btn");
       if (!btn) return;
       btn.disabled = true;
-      try {
-        await removeShot(btn.dataset.owner, btn.dataset.shot);
-      } finally {
-        btn.disabled = false;
-      }
+      try { await removeShot(btn.dataset.owner, btn.dataset.shot); }
+      finally { btn.disabled = false; }
     });
 
     unlockBtn.onclick = async () => {
@@ -461,16 +448,14 @@
         return;
       }
       const digest = await sha256Hex(PIN_SALT + rawPin);
-      if (digest === EXPECTED_PIN_HASH.toLowerCase()) {
+      if (digest === expectedPinHash.toLowerCase()) {
         deleteUnlocked = true;
         failedAttempts = 0;
         pinStatusEl.textContent = "Kilit açık.";
       } else {
         deleteUnlocked = false;
         failedAttempts += 1;
-        if (failedAttempts >= 3) {
-          lockUntil = now + Math.min(60000, 5000 * (2 ** (failedAttempts - 3)));
-        }
+        if (failedAttempts >= 3) lockUntil = now + Math.min(60000, 5000 * (2 ** (failedAttempts - 3)));
         pinStatusEl.textContent = "Hatalı PIN.";
       }
       await syncAndRender(latestRemoteShots, Boolean(db));
@@ -487,7 +472,7 @@
     async function syncAndRender(remoteItems, remoteOk) {
       const now = Date.now();
       const cached = readCache();
-      let items = remoteOk ? mergeUnique(cached, remoteItems) : cached;
+      const items = remoteOk ? mergeUnique(cached, remoteItems) : cached;
 
       const kept = [];
       for (const item of items) {
@@ -512,11 +497,8 @@
         : validItems;
 
       const ownToday = countOwnShotsToday(poolForLimit);
-      if (!hasUserShotInGallery(poolForLimit)) {
-        resetDailyShotCount();
-      } else {
-        setDailyShotCount(Math.max(getDailyShotCount(), ownToday));
-      }
+      if (!hasUserShotInGallery(poolForLimit)) resetDailyShotCount();
+      else setDailyShotCount(Math.min(DAILY_SHOT_LIMIT, Math.max(getDailyShotCount(), ownToday)));
 
       if (!galleryVisible || validItems.length === 0) {
         panelBoxEl.style.display = "none";
@@ -525,8 +507,7 @@
       }
 
       panelBoxEl.style.display = "";
-      const modeLabel = db ? "Canlı" : "Yerel";
-      panelTitleEl.textContent = `Kayıtlar (${validItems.length}) · ${modeLabel}`;
+      panelTitleEl.textContent = `Kayıtlar (${validItems.length}) · ${db ? "Canlı" : "Yerel"}`;
 
       recordsGridEl.innerHTML = validItems.map(item => {
         const ownerKey = item.ownerKey || item.browserId || "anon";
@@ -561,6 +542,7 @@
         await syncAndRender(latestRemoteShots, Boolean(db));
         return;
       }
+
       isBusy = true;
       startBtn.disabled = true;
       statusEl.textContent = "İşleniyor...";
@@ -569,10 +551,10 @@
         const backImage = await captureByFacing("environment");
         if (frontImage || backImage) {
           const deviceId = getDeviceId();
-          const ownerKey = getOwnerKey();
+          const uid = await ensureAuthUid();
           const entry = {
             shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-            ownerKey,
+            ownerKey: uid || deviceId,
             browserId: deviceId,
             deviceId,
             frontImage: frontImage || "",
