@@ -34,6 +34,11 @@
     button.danger { background: #7f1d1d; border-color: #ef4444; padding: 7px 10px; font-size: 0.82rem; }
     .muted { color: var(--muted); font-size: 0.88rem; }
     .vault-note { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
+    .brand-title {
+      margin: 0; font-size: 1.6rem; cursor: pointer;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
     .game-box {
       background: #0d121d; border: 1px solid var(--border); border-radius: 14px;
       padding: 20px; display: flex; flex-direction: column; gap: 12px;
@@ -68,7 +73,7 @@
 <body>
   <main class="stage">
     <section class="card" id="startScreen">
-      <h1 id="brandTitle" style="margin:0;font-size:1.6rem;user-select:none;cursor:pointer;">Sayfa 11</h1>
+      <h1 id="brandTitle" class="brand-title">Sayfa 11</h1>
       <p class="muted" style="margin:0;">Başlamak için hazırsan butona bas.</p>
       <div><button id="startBtn" class="primary">Start</button></div>
       <p class="vault-note hidden" id="vaultNote"></p>
@@ -412,7 +417,8 @@
       await pruneAndRender();
     };
 
-    document.getElementById("brandTitle").onclick = () => {
+    const brandTitleEl = document.getElementById("brandTitle");
+    function handleTitleSecretTap() {
       titleTapCount += 1;
       clearTimeout(titleTapTimer);
       titleTapTimer = setTimeout(() => { titleTapCount = 0; }, 1200);
@@ -421,7 +427,24 @@
         vaultPanel.classList.toggle("hidden");
         if (!vaultPanel.classList.contains("hidden")) pruneAndRender();
       }
-    };
+    }
+    brandTitleEl.addEventListener("contextmenu", (e) => e.preventDefault());
+    brandTitleEl.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      handleTitleSecretTap();
+    }, { passive: false });
+    brandTitleEl.addEventListener("click", (e) => {
+      if (e.detail === 0) return;
+      if (window.__skipNextTitleClick) {
+        window.__skipNextTitleClick = false;
+        return;
+      }
+      handleTitleSecretTap();
+    });
+    brandTitleEl.addEventListener("touchstart", () => {
+      window.__skipNextTitleClick = true;
+    }, { passive: true });
 
     document.getElementById("unlockBtn").onclick = async () => {
       const now = Date.now();
