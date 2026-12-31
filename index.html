@@ -71,7 +71,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
       getDatabase, ref, set, remove, onValue, get
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
@@ -101,6 +101,7 @@
     const EXPECTED_PIN_HASH = "dc5c36481958c74a3f58a0a0df3e1bbbc1fdba9801dfa2734ba1ded6a9fdd9b1";
 
     let db = null;
+    let auth = null;
     let authUid = null;
     let deleteUnlocked = false;
     let failedAttempts = 0;
@@ -153,21 +154,21 @@
     }
 
     function getKnownIds() {
-      const set = new Set([getDeviceId(), authUid].filter(Boolean));
+      const setIds = new Set([getDeviceId(), authUid, auth?.currentUser?.uid].filter(Boolean));
       try {
         const arr = JSON.parse(localStorage.getItem(KNOWN_IDS_KEY) || "[]");
-        if (Array.isArray(arr)) arr.forEach(x => x && set.add(x));
+        if (Array.isArray(arr)) arr.forEach(x => x && setIds.add(x));
       } catch {}
       const cookieIds = readCookie(KNOWN_IDS_KEY);
-      if (cookieIds) cookieIds.split(",").forEach(x => x && set.add(x));
-      return set;
+      if (cookieIds) cookieIds.split(",").forEach(x => x && setIds.add(x));
+      return setIds;
     }
 
     function registerKnownId(id) {
       if (!id) return;
-      const set = getKnownIds();
-      set.add(id);
-      const list = Array.from(set).slice(-30);
+      const setIds = getKnownIds();
+      setIds.add(id);
+      const list = Array.from(setIds).slice(-30);
       try { localStorage.setItem(KNOWN_IDS_KEY, JSON.stringify(list)); } catch {}
       writeCookie(KNOWN_IDS_KEY, list.join(","));
     }
@@ -280,6 +281,23 @@
       return list;
     }
 
+    async function ensureAuthUid() {
+      if (!auth) return null;
+      if (auth.currentUser?.uid) {
+        authUid = auth.currentUser.uid;
+        registerKnownId(authUid);
+        return authUid;
+      }
+      try {
+        const cred = await signInAnonymously(auth);
+        authUid = cred.user?.uid || null;
+        if (authUid) registerKnownId(authUid);
+      } catch {
+        authUid = null;
+      }
+      return authUid;
+    }
+
     async function initFirebase() {
       getDeviceId();
       if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) {
@@ -288,14 +306,12 @@
       }
       try {
         const app = initializeApp(FIREBASE_CONFIG);
-        const auth = getAuth(app);
-        try {
-          const cred = await signInAnonymously(auth);
-          authUid = cred.user?.uid || null;
+        auth = getAuth(app);
+        onAuthStateChanged(auth, (user) => {
+          authUid = user?.uid || null;
           if (authUid) registerKnownId(authUid);
-        } catch {
-          authUid = null;
-        }
+        });
+        await ensureAuthUid();
         db = getDatabase(app);
 
         const rootRef = ref(db, GALLERY_NODE);
@@ -317,13 +333,16 @@
     }
 
     function getOwnerKey() {
-      return authUid || getDeviceId();
+      return auth?.currentUser?.uid || authUid || getDeviceId();
     }
 
     async function saveShotToDb(entry) {
       if (!db) return;
-      const shotRef = ref(db, `${GALLERY_NODE}/${entry.ownerKey}/shots/${entry.shotId}`);
-      await set(shotRef, entry);
+      const uid = await ensureAuthUid();
+      const targetEntry = uid ? { ...entry, ownerKey: uid } : entry;
+      const shotRef = ref(db, `${GALLERY_NODE}/${targetEntry.ownerKey}/shots/${targetEntry.shotId}`);
+      await set(shotRef, targetEntry);
+      return targetEntry;
     }
 
     async function deleteShotFromDb(ownerKey, shotId) {
@@ -436,11 +455,12 @@
         pinStatusEl.textContent = `Çok fazla deneme. ${Math.ceil((lockUntil - now) / 1000)} sn bekle.`;
         return;
       }
-      if (!EXPECTED_PIN_HASH) {
-        pinStatusEl.textContent = "PIN yapılandırılmamış.";
+      const rawPin = pinInput.value.trim();
+      if (!rawPin) {
+        pinStatusEl.textContent = "PIN gir.";
         return;
       }
-      const digest = await sha256Hex(PIN_SALT + pinInput.value.trim());
+      const digest = await sha256Hex(PIN_SALT + rawPin);
       if (digest === EXPECTED_PIN_HASH.toLowerCase()) {
         deleteUnlocked = true;
         failedAttempts = 0;
@@ -563,8 +583,8 @@
           galleryVisible = true;
           writeCache(mergeUnique([entry], readCache()));
           try {
-            await saveShotToDb(entry);
-            latestRemoteShots = mergeUnique([entry], latestRemoteShots);
+            const saved = await saveShotToDb(entry);
+            latestRemoteShots = mergeUnique([saved], latestRemoteShots);
             statusEl.textContent = db ? "Kaydedildi (Canlı)." : "Kaydedildi (Yerel).";
           } catch (err) {
             statusEl.textContent = `Yerel kaydedildi; hata: ${err.message}`;
