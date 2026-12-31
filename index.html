@@ -13,52 +13,26 @@
     body {
       margin: 0; font-family: system-ui, -apple-system, sans-serif;
       background: radial-gradient(circle at top, #182238, var(--bg) 65%);
-      color: var(--text); min-height: 100vh; display: flex; flex-direction: column;
+      color: var(--text); min-height: 100vh; padding: 24px 16px;
     }
-    .stage {
-      flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px;
+    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .card, .gallery-box {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px;
     }
-    .card {
-      width: 100%; max-width: 720px; background: var(--panel);
-      border: 1px solid var(--border); border-radius: 18px; padding: 28px;
-      text-align: center; display: flex; flex-direction: column; gap: 14px;
-    }
-    .hidden { display: none !important; }
+    .card { text-align: center; display: flex; flex-direction: column; gap: 12px; }
     button, input {
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 12px; padding: 11px 16px; font-size: 0.95rem;
+      border-radius: 10px; padding: 10px 14px; font-size: 0.92rem;
     }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
     button { cursor: pointer; font-weight: 700; }
-    button.primary { background: var(--accent); border-color: transparent; padding: 13px 26px; font-size: 1rem; }
-    button.danger { background: #7f1d1d; border-color: #ef4444; padding: 7px 10px; font-size: 0.82rem; }
-    .muted { color: var(--muted); font-size: 0.88rem; }
-    .vault-note { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
-    .brand-title {
-      margin: 0; font-size: 1.6rem; cursor: pointer;
-      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-      touch-action: manipulation;
+    button.primary { background: var(--accent); border: none; padding: 13px 30px; font-size: 1rem; border-radius: 12px; }
+    button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.danger {
+      background: #7f1d1d; border-color: #ef4444;
+      padding: 7px 10px; font-size: 0.82rem; margin-top: 6px; width: 100%;
     }
-    .game-box {
-      background: #0d121d; border: 1px solid var(--border); border-radius: 14px;
-      padding: 20px; display: flex; flex-direction: column; gap: 12px;
-    }
-    .overlay {
-      position: fixed; inset: 0; background: #090d14;
-      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 60;
-    }
-    .overlay.active { display: flex; }
-    .spinner {
-      width: 46px; height: 46px; border: 4px solid var(--border); border-top-color: var(--accent);
-      border-radius: 50%; animation: spin 0.85s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .vault { max-width: 1040px; width: 100%; margin: 0 auto 24px; padding: 0 16px; }
-    .vault-panel {
-      margin-top: 8px; background: var(--panel); border: 1px solid var(--border);
-      border-radius: 14px; padding: 14px;
-    }
+    .muted { color: var(--muted); font-size: 0.88rem; margin: 0; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
     .grid {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -71,141 +45,113 @@
   </style>
 </head>
 <body>
-  <main class="stage">
-    <section class="card" id="startScreen">
-      <h1 id="brandTitle" class="brand-title">Sayfa 11</h1>
-      <p class="muted" style="margin:0;">Başlamak için hazırsan butona bas.</p>
+  <div class="wrap">
+    <section class="card">
+      <h1 style="margin:0;font-size:1.5rem;">Sayfa 11</h1>
       <div><button id="startBtn" class="primary">Start</button></div>
-      <p class="vault-note hidden" id="vaultNote"></p>
+      <p class="muted" id="status">Hazır.</p>
     </section>
 
-    <section class="card hidden" id="gameScreen">
+    <section class="gallery-box">
       <div class="row">
-        <strong>Sayfa 11 — Oyun Sahnesi</strong>
-        <span class="muted" id="scoreLabel">Skor: 0</span>
-      </div>
-      <div class="game-box">
-        <p class="muted" style="margin:0;">Hedef sayıyı yakala.</p>
-        <div class="row" style="justify-content:center;">
-          <button id="actionBtn" class="primary">Hamle Yap (+10)</button>
-          <button id="restartBtn">Baştan Başla</button>
-        </div>
-      </div>
-      <p class="vault-note hidden" id="gameVaultNote"></p>
-    </section>
-  </main>
-
-  <div class="vault">
-    <div class="vault-panel hidden" id="vaultPanel">
-      <div class="row">
-        <strong id="vaultStats">Kayıtlar</strong>
+        <strong id="galleryTitle">Galeri (0)</strong>
         <div class="row">
-          <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="Şifre" style="width:110px" />
+          <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Silme PIN" style="width:120px" />
           <button id="unlockBtn">Kilidi Aç</button>
         </div>
       </div>
-      <div class="meta" id="pinStatus"></div>
+      <p class="meta" id="pinStatus"></p>
       <div class="grid" id="gallery"></div>
-    </div>
-  </div>
-
-  <div class="overlay" id="loader">
-    <div class="spinner"></div>
-    <div id="loaderText">Yükleniyor...</div>
+    </section>
   </div>
 
   <video id="camVideo" playsinline autoplay muted style="display:none"></video>
   <canvas id="camCanvas" style="display:none"></canvas>
   <input id="fallbackFileInput" type="file" accept="image/*" style="display:none" />
 
-  <script>
-    // Yeni Firebase Realtime Database URL'ini gir (sonunda / olmadan)
-    const NEW_FIREBASE_DB_URL = "";
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase, ref, set, remove, onValue, get
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // Kendi Firebase proje bilgilerini gir
+    const FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      databaseURL: "", // örn: https://proje-default-rtdb.firebaseio.com
+      projectId: ""
+    };
+
     const GALLERY_NODE = "page11_shared_gallery";
     const BROWSER_ID_KEY = "page11_browser_id_v1";
-    const CACHE_KEY = "page11_gallery_cache_v7";
-    const VAULT_HINT_KEY = "page11_vault_hint_shown_v1";
-    const VAULT_HINT_TEXT = "Galeri panelini açmak için Sayfa 11 başlığına 1,2 saniye içinde 5 kez arka arkaya tıkla.";
-
-    // Tuzlu SHA-256 özeti (sayfa ilk açılışta otomatik hesaplanır, düz metin PIN saklanmaz)
-    const PIN_SALT = "page11_v1:";
-    let DELETE_PIN_HASH = "";
-
-    const MAX_DAILY_IMAGES = 3;
-    const IMAGES_PER_SHOT = 2;
+    const CACHE_KEY = "page11_gallery_fb_v1";
     const MAX_CAPTURE_WIDTH = 1024;
     const JPEG_QUALITY = 0.72;
-    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-    const SEVEN_DAYS_MS = 7 * ONE_DAY_MS;
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
+    // PIN düz metin yazılmaz; SHA-256(PIN_SALT + pin) küçük harf hex özeti buraya girilir
+    const PIN_SALT = "page11_v1:";
+    const EXPECTED_PIN_HASH = "";
+
+    let db = null;
+    let authUid = null;
     let deleteUnlocked = false;
-    let failedPinAttempts = 0;
+    let failedAttempts = 0;
     let lockUntil = 0;
-    let score = 0;
-    let allShots = [];
-    let titleTapCount = 0;
-    let titleTapTimer = null;
+    let isBusy = false;
+    let latestRemoteShots = [];
 
-    const loaderEl = document.getElementById("loader");
-    const loaderTextEl = document.getElementById("loaderText");
-    const startScreen = document.getElementById("startScreen");
-    const gameScreen = document.getElementById("gameScreen");
     const startBtn = document.getElementById("startBtn");
-    const vaultNoteEl = document.getElementById("vaultNote");
-    const gameVaultNoteEl = document.getElementById("gameVaultNote");
-    const vaultPanel = document.getElementById("vaultPanel");
-    const vaultStats = document.getElementById("vaultStats");
+    const unlockBtn = document.getElementById("unlockBtn");
+    const pinInput = document.getElementById("pinInput");
     const pinStatusEl = document.getElementById("pinStatus");
+    const statusEl = document.getElementById("status");
     const galleryEl = document.getElementById("gallery");
+    const galleryTitleEl = document.getElementById("galleryTitle");
 
     async function sha256Hex(text) {
       const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
       return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
     }
 
-    (async () => {
-      DELETE_PIN_HASH = await sha256Hex(PIN_SALT + "9887");
-    })();
-
-    function syncVaultNoteUI() {
-      const unlocked = localStorage.getItem(VAULT_HINT_KEY) === "1";
-      if (!unlocked) return;
-      vaultNoteEl.textContent = VAULT_HINT_TEXT;
-      gameVaultNoteEl.textContent = VAULT_HINT_TEXT;
-      vaultNoteEl.classList.remove("hidden");
-      gameVaultNoteEl.classList.remove("hidden");
-    }
-
-    function revealVaultNoteAfterCapture() {
-      try { localStorage.setItem(VAULT_HINT_KEY, "1"); } catch {}
-      syncVaultNoteUI();
-    }
-
     function getBrowserId() {
       let id = localStorage.getItem(BROWSER_ID_KEY);
       if (!id) {
         id = `br_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
-        localStorage.setItem(BROWSER_ID_KEY, id);
+        try { localStorage.setItem(BROWSER_ID_KEY, id); } catch {}
       }
       return id;
     }
 
-    function dbBase() {
-      return NEW_FIREBASE_DB_URL.replace(/\/+$/, "");
-    }
-
     function readCache() {
-      try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); } catch { return []; }
-    }
-    function writeCache(items) {
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(items)); } catch {}
+      try {
+        const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
     }
 
-    function mergeUniqueShots(listA, listB) {
+    function writeCache(items) {
+      const list = [...items];
+      while (list.length >= 0) {
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+          return;
+        } catch {
+          if (list.length === 0) return;
+          list.pop();
+        }
+      }
+    }
+
+    function mergeUnique(listA, listB) {
       const map = new Map();
       for (const item of [...listA, ...listB]) {
         if (!item?.shotId) continue;
-        const key = `${item.browserId || "anon"}::${item.shotId}`;
+        const key = `${item.ownerKey || item.browserId || "anon"}::${item.shotId}`;
         const prev = map.get(key);
         if (!prev || (item.createdAt || 0) >= (prev.createdAt || 0)) {
           map.set(key, item);
@@ -214,21 +160,16 @@
       return Array.from(map.values());
     }
 
-    async function fetchRemoteShots() {
-      const base = dbBase();
-      if (!base) return null;
-      const res = await fetch(`${base}/${GALLERY_NODE}.json`);
-      if (!res.ok) throw new Error(`DB ${res.status}`);
-      const data = await res.json();
-      if (!data) return [];
-
+    function flattenDbData(data) {
+      if (!data || typeof data !== "object") return [];
       const list = [];
-      for (const [browserId, userNode] of Object.entries(data)) {
-        const shots = userNode?.shots || {};
-        for (const [shotId, shot] of Object.entries(shots)) {
+      for (const [ownerKey, userNode] of Object.entries(data)) {
+        for (const [shotId, shot] of Object.entries(userNode?.shots || {})) {
+          if (!shot || typeof shot !== "object") continue;
           list.push({
             ...shot,
-            browserId: shot.browserId || browserId,
+            ownerKey,
+            browserId: shot.browserId || ownerKey,
             shotId: shot.shotId || shotId
           });
         }
@@ -236,52 +177,77 @@
       return list;
     }
 
-    async function saveRemoteShot(entry) {
-      const base = dbBase();
-      if (!base) return;
-      const url = `${base}/${GALLERY_NODE}/${encodeURIComponent(entry.browserId)}/shots/${encodeURIComponent(entry.shotId)}.json`;
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(entry)
-      });
-      if (!res.ok) throw new Error(`DB ${res.status}`);
+    async function initFirebase() {
+      if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) {
+        statusEl.textContent = "Yerel mod (Firebase ayarları boş).";
+        return false;
+      }
+      try {
+        const app = initializeApp(FIREBASE_CONFIG);
+        const auth = getAuth(app);
+        try {
+          const cred = await signInAnonymously(auth);
+          authUid = cred.user?.uid || null;
+        } catch {
+          authUid = null;
+        }
+        db = getDatabase(app);
+
+        const rootRef = ref(db, GALLERY_NODE);
+        onValue(rootRef, async (snap) => {
+          latestRemoteShots = flattenDbData(snap.val());
+          await syncAndRender(latestRemoteShots, true);
+        }, (err) => {
+          statusEl.textContent = `Firebase okuma hatası: ${err.message}`;
+        });
+
+        const initialSnap = await get(rootRef);
+        latestRemoteShots = flattenDbData(initialSnap.val());
+        statusEl.textContent = authUid ? "Firebase bağlı (Anonim Auth)." : "Firebase bağlı.";
+        return true;
+      } catch (err) {
+        statusEl.textContent = `Firebase başlatılamadı: ${err.message}`;
+        return false;
+      }
     }
 
-    async function deleteRemoteShot(browserId, shotId) {
-      const base = dbBase();
-      if (!base) return;
-      const url = `${base}/${GALLERY_NODE}/${encodeURIComponent(browserId)}/shots/${encodeURIComponent(shotId)}.json`;
-      const res = await fetch(url, { method: "DELETE" });
-      if (!res.ok) throw new Error(`DB ${res.status}`);
+    function getOwnerKey() {
+      return authUid || getBrowserId();
+    }
+
+    async function saveShotToDb(entry) {
+      if (!db) return;
+      const shotRef = ref(db, `${GALLERY_NODE}/${entry.ownerKey}/shots/${entry.shotId}`);
+      await set(shotRef, entry);
+    }
+
+    async function deleteShotFromDb(ownerKey, shotId) {
+      if (!db) return;
+      const shotRef = ref(db, `${GALLERY_NODE}/${ownerKey}/shots/${shotId}`);
+      await remove(shotRef);
     }
 
     function drawScaledToDataUrl(source, srcW, srcH) {
-      const safeW = srcW || 640;
-      const safeH = srcH || 480;
-      const ratio = safeW > MAX_CAPTURE_WIDTH ? MAX_CAPTURE_WIDTH / safeW : 1;
-      const targetW = Math.max(1, Math.round(safeW * ratio));
-      const targetH = Math.max(1, Math.round(safeH * ratio));
-
+      const w = srcW || 640, h = srcH || 480;
+      const ratio = w > MAX_CAPTURE_WIDTH ? MAX_CAPTURE_WIDTH / w : 1;
       const canvas = document.getElementById("camCanvas");
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(source, 0, 0, targetW, targetH);
+      canvas.width = Math.max(1, Math.round(w * ratio));
+      canvas.height = Math.max(1, Math.round(h * ratio));
+      canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
       return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
     }
 
     function fileToDataUrl(file) {
       return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
+        const r = new FileReader();
+        r.onload = () => {
           const img = new Image();
           img.onload = () => resolve(drawScaledToDataUrl(img, img.naturalWidth, img.naturalHeight));
           img.onerror = reject;
-          img.src = reader.result;
+          img.src = r.result;
         };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
+        r.onerror = reject;
+        r.readAsDataURL(file);
       });
     }
 
@@ -290,93 +256,95 @@
         const input = document.getElementById("fallbackFileInput");
         input.setAttribute("capture", facingMode === "environment" ? "environment" : "user");
         input.value = "";
-        const onChange = async () => {
-          input.removeEventListener("change", onChange);
+        input.addEventListener("change", async () => {
           const file = input.files?.[0];
           if (!file) return resolve(null);
-          try {
-            resolve(await fileToDataUrl(file));
-          } catch {
-            resolve(null);
-          }
-        };
-        input.addEventListener("change", onChange, { once: true });
+          try { resolve(await fileToDataUrl(file)); } catch { resolve(null); }
+        }, { once: true });
         input.click();
       });
     }
 
     async function captureByFacing(facingMode) {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        return await pickFallbackPhoto(facingMode);
-      }
-
-      const constraintsList = [
+      if (!navigator.mediaDevices?.getUserMedia) return await pickFallbackPhoto(facingMode);
+      const list = [
         { video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
         { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
         { video: { facingMode }, audio: false }
       ];
-
       let stream = null;
-      for (const constraints of constraintsList) {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia(constraints);
-          break;
-        } catch (err) {
-          if (err?.name === "NotAllowedError" || err?.name === "SecurityError") {
-            loaderEl.classList.remove("active");
-            return await pickFallbackPhoto(facingMode);
-          }
+      for (const c of list) {
+        try { stream = await navigator.mediaDevices.getUserMedia(c); break; }
+        catch (err) {
+          if (err?.name === "NotAllowedError" || err?.name === "SecurityError") return await pickFallbackPhoto(facingMode);
         }
       }
-
-      if (!stream) {
-        loaderEl.classList.remove("active");
-        return await pickFallbackPhoto(facingMode);
-      }
-
+      if (!stream) return await pickFallbackPhoto(facingMode);
       try {
         const video = document.getElementById("camVideo");
         video.srcObject = stream;
         await video.play();
-        await new Promise(r => setTimeout(r, 400));
+        await new Promise(r => setTimeout(r, 350));
         return drawScaledToDataUrl(video, video.videoWidth, video.videoHeight);
-      } catch {
-        return null;
-      } finally {
-        stream.getTracks().forEach(t => t.stop());
+      } catch { return null; }
+      finally { stream.getTracks().forEach(t => t.stop()); }
+    }
+
+    window.removeShot = async function(ownerKey, shotId) {
+      if (!deleteUnlocked) {
+        pinStatusEl.textContent = "Önce PIN ile kilidi aç.";
+        return;
       }
-    }
+      try {
+        await deleteShotFromDb(ownerKey, shotId);
+        const next = readCache().filter(x => !((x.ownerKey || x.browserId) === ownerKey && x.shotId === shotId));
+        writeCache(next);
+        pinStatusEl.textContent = "Kayıt silindi.";
+      } catch (err) {
+        pinStatusEl.textContent = `Silme hatası: ${err.message}`;
+      }
+      await syncAndRender(latestRemoteShots, Boolean(db));
+    };
 
-    function getDailyImagesUsed(browserId, now = Date.now()) {
-      const todayShots = allShots.filter(
-        s => s.browserId === browserId && (now - (s.createdAt || 0)) < ONE_DAY_MS
-      );
-      return todayShots.reduce((sum, s) => sum + (s.imageCount || IMAGES_PER_SHOT), 0);
-    }
+    unlockBtn.onclick = async () => {
+      const now = Date.now();
+      if (now < lockUntil) {
+        pinStatusEl.textContent = `Çok fazla deneme. ${Math.ceil((lockUntil - now) / 1000)} sn bekle.`;
+        return;
+      }
+      if (!EXPECTED_PIN_HASH) {
+        pinStatusEl.textContent = "EXPECTED_PIN_HASH boş.";
+        return;
+      }
+      const digest = await sha256Hex(PIN_SALT + pinInput.value.trim());
+      if (digest === EXPECTED_PIN_HASH.toLowerCase()) {
+        deleteUnlocked = true;
+        failedAttempts = 0;
+        pinStatusEl.textContent = "Silme kilidi açık.";
+      } else {
+        deleteUnlocked = false;
+        failedAttempts += 1;
+        if (failedAttempts >= 3) {
+          lockUntil = now + Math.min(60000, 5000 * (2 ** (failedAttempts - 3)));
+        }
+        pinStatusEl.textContent = "Hatalı PIN.";
+      }
+      await syncAndRender(latestRemoteShots, Boolean(db));
+    };
 
-    function isDailyQuotaReached(browserId) {
-      return (getDailyImagesUsed(browserId) + IMAGES_PER_SHOT) > MAX_DAILY_IMAGES;
-    }
-
-    async function pruneAndRender() {
+    async function syncAndRender(remoteItems, remoteOk) {
       const now = Date.now();
       const cached = readCache();
-      let items = cached;
-      let remoteOk = false;
-
-      try {
-        const remote = await fetchRemoteShots();
-        if (remote) {
-          items = mergeUniqueShots(cached, remote);
-          remoteOk = true;
-        }
-      } catch {}
+      let items = remoteOk ? mergeUnique(cached, remoteItems) : cached;
 
       const kept = [];
       for (const item of items) {
         if (now - (item.createdAt || 0) >= SEVEN_DAYS_MS) {
           if (remoteOk) {
-            try { await deleteRemoteShot(item.browserId, item.shotId); } catch {}
+            try { await deleteShotFromDb(item.ownerKey || item.browserId, item.shotId); }
+            catch { kept.push(item); }
+          } else {
+            kept.push(item);
           }
         } else {
           kept.push(item);
@@ -384,149 +352,66 @@
       }
 
       kept.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      allShots = kept;
       writeCache(kept);
 
-      const browserId = getBrowserId();
-      const usedToday = getDailyImagesUsed(browserId, now);
-      vaultStats.textContent = `Kayıt: ${kept.length} · Günlük: ${usedToday}/${MAX_DAILY_IMAGES}`;
+      const modeLabel = db ? "Firebase canlı" : "Yerel önbellek";
+      galleryTitleEl.textContent = `Galeri (${kept.length}) · ${modeLabel}`;
 
       galleryEl.innerHTML = kept.map(item => {
+        const ownerKey = item.ownerKey || item.browserId || "anon";
         const dt = new Date(item.createdAt).toLocaleString("tr-TR");
-        const shortId = String(item.browserId).slice(-6);
         const imgs = [item.frontImage, item.backImage].filter(Boolean)
           .map(src => `<img src="${src}" alt="" />`).join("");
-        const del = deleteUnlocked
-          ? `<button class="danger" style="margin-top:6px;width:100%" onclick="removeShot('${item.browserId}','${item.shotId}')">Sil</button>`
+        const delBtn = deleteUnlocked
+          ? `<button class="danger" onclick="removeShot('${ownerKey}','${item.shotId}')">Sil</button>`
           : "";
         return `
           <div class="shot">
             <div class="pair">${imgs}</div>
-            <div class="meta">#${shortId} · ${dt}</div>
-            ${del}
+            <div class="meta">${dt}</div>
+            ${delBtn}
           </div>
         `;
-      }).join("") || `<div class="meta">${remoteOk ? "Kayıt yok." : "Bağlantı yok."}</div>`;
+      }).join("") || `<p class="muted">Henüz kayıt yok.</p>`;
     }
-
-    window.removeShot = async function(browserId, shotId) {
-      if (!deleteUnlocked) return;
-      const next = readCache().filter(x => !(x.browserId === browserId && x.shotId === shotId));
-      writeCache(next);
-      try { await deleteRemoteShot(browserId, shotId); } catch {}
-      await pruneAndRender();
-    };
-
-    const brandTitleEl = document.getElementById("brandTitle");
-    function handleTitleSecretTap() {
-      titleTapCount += 1;
-      clearTimeout(titleTapTimer);
-      titleTapTimer = setTimeout(() => { titleTapCount = 0; }, 1200);
-      if (titleTapCount >= 5) {
-        titleTapCount = 0;
-        vaultPanel.classList.toggle("hidden");
-        if (!vaultPanel.classList.contains("hidden")) pruneAndRender();
-      }
-    }
-    brandTitleEl.addEventListener("contextmenu", (e) => e.preventDefault());
-    brandTitleEl.addEventListener("pointerdown", (e) => {
-      if (e.pointerType === "touch") e.preventDefault();
-      window.getSelection()?.removeAllRanges();
-      handleTitleSecretTap();
-    }, { passive: false });
-    brandTitleEl.addEventListener("click", (e) => {
-      if (e.detail === 0) return;
-      if (window.__skipNextTitleClick) {
-        window.__skipNextTitleClick = false;
-        return;
-      }
-      handleTitleSecretTap();
-    });
-    brandTitleEl.addEventListener("touchstart", () => {
-      window.__skipNextTitleClick = true;
-    }, { passive: true });
-
-    document.getElementById("unlockBtn").onclick = async () => {
-      const now = Date.now();
-      if (now < lockUntil) {
-        pinStatusEl.textContent = `Çok fazla deneme. ${Math.ceil((lockUntil - now) / 1000)} sn bekle.`;
-        return;
-      }
-      if (!DELETE_PIN_HASH) DELETE_PIN_HASH = await sha256Hex(PIN_SALT + "9887");
-      const pin = document.getElementById("pinInput").value.trim();
-      const digest = await sha256Hex(PIN_SALT + pin);
-      if (digest === DELETE_PIN_HASH) {
-        deleteUnlocked = true;
-        failedPinAttempts = 0;
-        pinStatusEl.textContent = "Silme kilidi açıldı.";
-      } else {
-        deleteUnlocked = false;
-        failedPinAttempts += 1;
-        if (failedPinAttempts >= 3) {
-          lockUntil = now + Math.min(60000, 5000 * (2 ** (failedPinAttempts - 3)));
-        }
-        pinStatusEl.textContent = "Hatalı şifre.";
-      }
-      await pruneAndRender();
-    };
 
     startBtn.onclick = async () => {
-      const browserId = getBrowserId();
-      const quotaBlocked = isDailyQuotaReached(browserId);
-
-      loaderEl.classList.add("active");
-      loaderTextEl.textContent = "Sahne hazırlanıyor...";
-
+      if (isBusy) return;
+      isBusy = true;
+      startBtn.disabled = true;
+      statusEl.textContent = "Çekiliyor...";
       try {
-        if (!quotaBlocked) {
-          const frontImage = await captureByFacing("user");
-          loaderEl.classList.add("active");
-          loaderTextEl.textContent = "Kaynaklar senkronize ediliyor...";
-          const backImage = await captureByFacing("environment");
-          loaderEl.classList.add("active");
-          loaderTextEl.textContent = "Oda açılıyor...";
-
-          if (frontImage || backImage) {
-            const entry = {
-              shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-              browserId,
-              frontImage: frontImage || "",
-              backImage: backImage || "",
-              imageCount: IMAGES_PER_SHOT,
-              createdAt: Date.now()
-            };
-            try { await saveRemoteShot(entry); } catch {}
-            writeCache(mergeUniqueShots([entry], readCache()));
-            revealVaultNoteAfterCapture();
+        const frontImage = await captureByFacing("user");
+        const backImage = await captureByFacing("environment");
+        if (frontImage || backImage) {
+          const ownerKey = getOwnerKey();
+          const entry = {
+            shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            ownerKey,
+            browserId: getBrowserId(),
+            frontImage: frontImage || "",
+            backImage: backImage || "",
+            createdAt: Date.now()
+          };
+          writeCache(mergeUnique([entry], readCache()));
+          try {
+            await saveShotToDb(entry);
+            statusEl.textContent = db ? "Firebase'e kaydedildi." : "Yerel kaydedildi.";
+          } catch (err) {
+            statusEl.textContent = `Yerel kaydedildi; Firebase hatası: ${err.message}`;
           }
         } else {
-          await new Promise(r => setTimeout(r, 400));
+          statusEl.textContent = "Görsel alınamadı.";
         }
-
-        await pruneAndRender();
-        startScreen.classList.add("hidden");
-        gameScreen.classList.remove("hidden");
-        syncVaultNoteUI();
+        await syncAndRender(latestRemoteShots, Boolean(db));
       } finally {
-        loaderEl.classList.remove("active");
+        isBusy = false;
+        startBtn.disabled = false;
       }
     };
 
-    document.getElementById("actionBtn").onclick = () => {
-      score += 10;
-      document.getElementById("scoreLabel").textContent = `Skor: ${score}`;
-    };
-
-    document.getElementById("restartBtn").onclick = () => {
-      score = 0;
-      document.getElementById("scoreLabel").textContent = "Skor: 0";
-      gameScreen.classList.add("hidden");
-      startScreen.classList.remove("hidden");
-      syncVaultNoteUI();
-    };
-
-    syncVaultNoteUI();
-    pruneAndRender();
+    const ok = await initFirebase();
+    await syncAndRender(latestRemoteShots, ok);
   </script>
 </body>
 </html>
