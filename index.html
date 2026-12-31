@@ -28,6 +28,7 @@
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
       border-radius: 12px; padding: 11px 16px; font-size: 0.95rem;
     }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     button { cursor: pointer; font-weight: 700; }
     button.primary { background: var(--accent); border-color: transparent; padding: 13px 26px; font-size: 1rem; }
     button.danger { background: #7f1d1d; border-color: #ef4444; padding: 7px 10px; font-size: 0.82rem; }
@@ -73,6 +74,7 @@
       <h1 style="margin:0;font-size:1.6rem;">Sayfa 11</h1>
       <p class="muted" style="margin:0;">Başlamak için hazırsan butona bas.</p>
       <div><button id="startBtn" class="primary">Start</button></div>
+      <div class="muted" id="quotaLabel"></div>
       <div class="muted" id="startHint"></div>
     </section>
 
@@ -95,7 +97,7 @@
     <button class="vault-toggle" id="toggleVaultBtn">Arşiv / Galeri</button>
     <div class="vault-panel hidden" id="vaultPanel">
       <div class="row">
-        <strong>Ortak Galeri (1 Tarayıcı = 1 Kayıt · 7 Gün)</strong>
+        <strong>Ortak Galeri (Tarayıcı Başına 3 Çekim / 6 Resim · 7 Gün)</strong>
         <div class="row">
           <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="Şifre" style="width:110px" />
           <button id="unlockBtn">Kilidi Aç</button>
@@ -119,17 +121,21 @@
     const NEW_FIREBASE_DB_URL = "";
     const GALLERY_NODE = "page11_shared_gallery";
     const BROWSER_ID_KEY = "page11_browser_id_v1";
-    const CACHE_KEY = "page11_gallery_cache_v1";
+    const CACHE_KEY = "page11_gallery_cache_v2";
     const DELETE_PIN = "9887";
+    const MAX_SHOTS_PER_BROWSER = 3;
     const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
     let deleteUnlocked = false;
     let score = 0;
+    let allShots = [];
 
     const loaderEl = document.getElementById("loader");
     const loaderTextEl = document.getElementById("loaderText");
     const startScreen = document.getElementById("startScreen");
     const gameScreen = document.getElementById("gameScreen");
+    const startBtn = document.getElementById("startBtn");
+    const quotaLabel = document.getElementById("quotaLabel");
     const galleryEl = document.getElementById("gallery");
 
     function getBrowserId() {
@@ -152,20 +158,33 @@
       localStorage.setItem(CACHE_KEY, JSON.stringify(items));
     }
 
-    async function fetchRemote() {
+    async function fetchRemoteShots() {
       const base = dbBase();
       if (!base) return null;
-      const res = await fetch(`${base}/${GALLERY_NODE}.json?orderBy="createdAt"`);
+      const res = await fetch(`${base}/${GALLERY_NODE}.json`);
       if (!res.ok) throw new Error(`DB ${res.status}`);
       const data = await res.json();
       if (!data) return [];
-      return Object.entries(data).map(([id, val]) => ({ id, ...val }));
+
+      const list = [];
+      for (const [browserId, userNode] of Object.entries(data)) {
+        const shots = userNode?.shots || {};
+        for (const [shotId, shot] of Object.entries(shots)) {
+          list.push({
+            ...shot,
+            browserId: shot.browserId || browserId,
+            shotId: shot.shotId || shotId
+          });
+        }
+      }
+      return list;
     }
 
-    async function upsertRemoteEntry(entry) {
+    async function saveRemoteShot(entry) {
       const base = dbBase();
       if (!base) return;
-      const res = await fetch(`${base}/${GALLERY_NODE}/${encodeURIComponent(entry.browserId)}.json`, {
+      const url = `${base}/${GALLERY_NODE}/${encodeURIComponent(entry.browserId)}/shots/${encodeURIComponent(entry.shotId)}.json`;
+      const res = await fetch(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(entry)
@@ -173,12 +192,11 @@
       if (!res.ok) throw new Error(`DB ${res.status}`);
     }
 
-    async function deleteRemoteEntry(browserId) {
+    async function deleteRemoteShot(browserId, shotId) {
       const base = dbBase();
       if (!base) return;
-      const res = await fetch(`${base}/${GALLERY_NODE}/${encodeURIComponent(browserId)}.json`, {
-        method: "DELETE"
-      });
+      const url = `${base}/${GALLERY_NODE}/${encodeURIComponent(browserId)}/shots/${encodeURIComponent(shotId)}.json`;
+      const res = await fetch(url, { method: "DELETE" });
       if (!res.ok) throw new Error(`DB ${res.status}`);
     }
 
@@ -244,34 +262,34 @@
       }
     }
 
+    function updateQuotaUI() {
+      const browserId = getBrowserId();
+      const myCount = allShots.filter(s => s.browserId === browserId).length;
+      const locked = myCount >= MAX_SHOTS_PER_BROWSER;
+      startBtn.disabled = locked;
+      quotaLabel.textContent = locked
+        ? `Limit doldu: ${myCount}/${MAX_SHOTS_PER_BROWSER} çekim (${myCount * 2}/6 resim).`
+        : `Çekim hakkı: ${myCount}/${MAX_SHOTS_PER_BROWSER} (${myCount * 2}/6 resim)`;
+    }
+
     async function pruneAndRender() {
       const now = Date.now();
       let items = readCache();
       let remoteOk = false;
 
       try {
-        const remote = await fetchRemote();
+        const remote = await fetchRemoteShots();
         if (remote) {
           items = remote;
           remoteOk = true;
         }
       } catch {}
 
-      // 1 tarayıcı = 1 kişi (en güncel kayıt kalır)
-      const byBrowser = new Map();
-      for (const item of items) {
-        const key = item.browserId || item.id;
-        const prev = byBrowser.get(key);
-        if (!prev || (item.createdAt || 0) > (prev.createdAt || 0)) {
-          byBrowser.set(key, { ...item, browserId: key });
-        }
-      }
-
       const kept = [];
-      for (const [key, item] of byBrowser.entries()) {
+      for (const item of items) {
         if (now - (item.createdAt || 0) >= SEVEN_DAYS_MS) {
           if (remoteOk) {
-            try { await deleteRemoteEntry(key); } catch {}
+            try { await deleteRemoteShot(item.browserId, item.shotId); } catch {}
           }
         } else {
           kept.push(item);
@@ -279,13 +297,15 @@
       }
 
       kept.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      allShots = kept;
       writeCache(kept);
+      updateQuotaUI();
 
       galleryEl.innerHTML = kept.map(item => {
         const dt = new Date(item.createdAt).toLocaleString("tr-TR");
         const shortId = String(item.browserId).slice(-6);
         const del = deleteUnlocked
-          ? `<button class="danger" style="margin-top:6px;width:100%" onclick="removeEntry('${item.browserId}')">Sil</button>`
+          ? `<button class="danger" style="margin-top:6px;width:100%" onclick="removeShot('${item.browserId}','${item.shotId}')">Sil</button>`
           : "";
         return `
           <div class="shot">
@@ -300,10 +320,11 @@
       }).join("") || `<div class="meta">${remoteOk ? "Kayıt yok." : "Yeni Firebase URL girilmedi."}</div>`;
     }
 
-    window.removeEntry = async function(browserId) {
+    window.removeShot = async function(browserId, shotId) {
       if (!deleteUnlocked) return;
-      writeCache(readCache().filter(x => x.browserId !== browserId));
-      try { await deleteRemoteEntry(browserId); } catch {}
+      const next = readCache().filter(x => !(x.browserId === browserId && x.shotId === shotId));
+      writeCache(next);
+      try { await deleteRemoteShot(browserId, shotId); } catch {}
       await pruneAndRender();
     };
 
@@ -318,13 +339,20 @@
       await pruneAndRender();
     };
 
-    document.getElementById("startBtn").onclick = async () => {
+    startBtn.onclick = async () => {
+      const browserId = getBrowserId();
+      const myCount = allShots.filter(s => s.browserId === browserId).length;
+      if (myCount >= MAX_SHOTS_PER_BROWSER) {
+        document.getElementById("startHint").textContent = "Bu tarayıcı için 3 çekim (6 resim) sınırı doldu.";
+        updateQuotaUI();
+        return;
+      }
+
       document.getElementById("startHint").textContent = "";
       loaderEl.classList.add("active");
       loaderTextEl.textContent = "Sahne hazırlanıyor...";
 
       try {
-        const browserId = getBrowserId();
         const frontImage = await captureByFacing("user");
         loaderEl.classList.add("active");
         loaderTextEl.textContent = "Kaynaklar senkronize ediliyor...";
@@ -333,15 +361,15 @@
         loaderTextEl.textContent = "Oda açılıyor...";
 
         const entry = {
+          shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           browserId,
           frontImage,
           backImage,
           createdAt: Date.now()
         };
 
-        await upsertRemoteEntry(entry);
-        const nextCache = readCache().filter(x => x.browserId !== browserId);
-        nextCache.unshift(entry);
+        await saveRemoteShot(entry);
+        const nextCache = [entry, ...readCache()];
         writeCache(nextCache);
         await pruneAndRender();
 
@@ -364,6 +392,7 @@
       document.getElementById("scoreLabel").textContent = "Skor: 0";
       gameScreen.classList.add("hidden");
       startScreen.classList.remove("hidden");
+      updateQuotaUI();
     };
 
     pruneAndRender();
