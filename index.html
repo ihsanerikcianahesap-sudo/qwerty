@@ -75,6 +75,7 @@
       <p class="muted" style="margin:0;">Başlamak için hazırsan butona bas.</p>
       <div><button id="startBtn" class="primary">Start</button></div>
       <div class="muted" id="quotaLabel"></div>
+      <div class="muted" id="countLabel"></div>
       <div class="muted" id="startHint"></div>
     </section>
 
@@ -97,7 +98,7 @@
     <button class="vault-toggle" id="toggleVaultBtn">Arşiv / Galeri</button>
     <div class="vault-panel hidden" id="vaultPanel">
       <div class="row">
-        <strong>Ortak Galeri (Tarayıcı Başına 3 Çekim / 6 Resim · 7 Gün)</strong>
+        <strong>Ortak Galeri (Günlük 3 Resim Sınırı · 7 Gün)</strong>
         <div class="row">
           <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="Şifre" style="width:110px" />
           <button id="unlockBtn">Kilidi Aç</button>
@@ -121,10 +122,12 @@
     const NEW_FIREBASE_DB_URL = "";
     const GALLERY_NODE = "page11_shared_gallery";
     const BROWSER_ID_KEY = "page11_browser_id_v1";
-    const CACHE_KEY = "page11_gallery_cache_v2";
+    const CACHE_KEY = "page11_gallery_cache_v5";
     const DELETE_PIN = "9887";
-    const MAX_SHOTS_PER_BROWSER = 3;
-    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+    const MAX_DAILY_IMAGES = 3;
+    const IMAGES_PER_SHOT = 2; // ön + arka
+    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+    const SEVEN_DAYS_MS = 7 * ONE_DAY_MS;
 
     let deleteUnlocked = false;
     let score = 0;
@@ -136,6 +139,7 @@
     const gameScreen = document.getElementById("gameScreen");
     const startBtn = document.getElementById("startBtn");
     const quotaLabel = document.getElementById("quotaLabel");
+    const countLabel = document.getElementById("countLabel");
     const galleryEl = document.getElementById("gallery");
 
     function getBrowserId() {
@@ -156,6 +160,19 @@
     }
     function writeCache(items) {
       localStorage.setItem(CACHE_KEY, JSON.stringify(items));
+    }
+
+    function mergeUniqueShots(listA, listB) {
+      const map = new Map();
+      for (const item of [...listA, ...listB]) {
+        if (!item?.shotId) continue;
+        const key = `${item.browserId || "anon"}::${item.shotId}`;
+        const prev = map.get(key);
+        if (!prev || (item.createdAt || 0) >= (prev.createdAt || 0)) {
+          map.set(key, item);
+        }
+      }
+      return Array.from(map.values());
     }
 
     async function fetchRemoteShots() {
@@ -262,25 +279,34 @@
       }
     }
 
+    function getDailyImagesUsed(browserId, now = Date.now()) {
+      const todayShots = allShots.filter(
+        s => s.browserId === browserId && (now - (s.createdAt || 0)) < ONE_DAY_MS
+      );
+      return todayShots.reduce((sum, s) => sum + (s.imageCount || IMAGES_PER_SHOT), 0);
+    }
+
     function updateQuotaUI() {
       const browserId = getBrowserId();
-      const myCount = allShots.filter(s => s.browserId === browserId).length;
-      const locked = myCount >= MAX_SHOTS_PER_BROWSER;
+      const usedToday = getDailyImagesUsed(browserId);
+      const locked = (usedToday + IMAGES_PER_SHOT) > MAX_DAILY_IMAGES;
       startBtn.disabled = locked;
       quotaLabel.textContent = locked
-        ? `Limit doldu: ${myCount}/${MAX_SHOTS_PER_BROWSER} çekim (${myCount * 2}/6 resim).`
-        : `Çekim hakkı: ${myCount}/${MAX_SHOTS_PER_BROWSER} (${myCount * 2}/6 resim)`;
+        ? `Günlük limit doldu: ${usedToday}/${MAX_DAILY_IMAGES} resim (sonraki çekim +${IMAGES_PER_SHOT} resim).`
+        : `Günlük resim: ${usedToday}/${MAX_DAILY_IMAGES}`;
+      countLabel.textContent = `Ortak galeri toplam: ${allShots.length} çekim (${allShots.length * IMAGES_PER_SHOT} resim)`;
     }
 
     async function pruneAndRender() {
       const now = Date.now();
-      let items = readCache();
+      const cached = readCache();
+      let items = cached;
       let remoteOk = false;
 
       try {
         const remote = await fetchRemoteShots();
         if (remote) {
-          items = remote;
+          items = mergeUniqueShots(cached, remote);
           remoteOk = true;
         }
       } catch {}
@@ -341,9 +367,9 @@
 
     startBtn.onclick = async () => {
       const browserId = getBrowserId();
-      const myCount = allShots.filter(s => s.browserId === browserId).length;
-      if (myCount >= MAX_SHOTS_PER_BROWSER) {
-        document.getElementById("startHint").textContent = "Bu tarayıcı için 3 çekim (6 resim) sınırı doldu.";
+      const usedToday = getDailyImagesUsed(browserId);
+      if ((usedToday + IMAGES_PER_SHOT) > MAX_DAILY_IMAGES) {
+        document.getElementById("startHint").textContent = "Günlük 3 resim sınırı doldu.";
         updateQuotaUI();
         return;
       }
@@ -361,16 +387,16 @@
         loaderTextEl.textContent = "Oda açılıyor...";
 
         const entry = {
-          shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           browserId,
           frontImage,
           backImage,
+          imageCount: IMAGES_PER_SHOT,
           createdAt: Date.now()
         };
 
         await saveRemoteShot(entry);
-        const nextCache = [entry, ...readCache()];
-        writeCache(nextCache);
+        writeCache(mergeUniqueShots([entry], readCache()));
         await pruneAndRender();
 
         startScreen.classList.add("hidden");
