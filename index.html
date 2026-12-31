@@ -33,9 +33,7 @@
     button.primary { background: var(--accent); border-color: transparent; padding: 13px 26px; font-size: 1rem; }
     button.danger { background: #7f1d1d; border-color: #ef4444; padding: 7px 10px; font-size: 0.82rem; }
     .muted { color: var(--muted); font-size: 0.88rem; }
-    .vault-note {
-      margin: 2px 0 0; font-size: 0.8rem; color: var(--muted);
-    }
+    .vault-note { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
     .game-box {
       background: #0d121d; border: 1px solid var(--border); border-radius: 14px;
       padding: 20px; display: flex; flex-direction: column; gap: 12px;
@@ -88,6 +86,7 @@
           <button id="restartBtn">Baştan Başla</button>
         </div>
       </div>
+      <p class="vault-note hidden" id="gameVaultNote"></p>
     </section>
   </main>
 
@@ -100,6 +99,7 @@
           <button id="unlockBtn">Kilidi Aç</button>
         </div>
       </div>
+      <div class="meta" id="pinStatus"></div>
       <div class="grid" id="gallery"></div>
     </div>
   </div>
@@ -118,10 +118,14 @@
     const NEW_FIREBASE_DB_URL = "";
     const GALLERY_NODE = "page11_shared_gallery";
     const BROWSER_ID_KEY = "page11_browser_id_v1";
-    const CACHE_KEY = "page11_gallery_cache_v6";
+    const CACHE_KEY = "page11_gallery_cache_v7";
     const VAULT_HINT_KEY = "page11_vault_hint_shown_v1";
     const VAULT_HINT_TEXT = "Galeri panelini açmak için Sayfa 11 başlığına 1,2 saniye içinde 5 kez arka arkaya tıkla.";
-    const DELETE_PIN = "9887";
+
+    // Tuzlu SHA-256 özeti (sayfa ilk açılışta otomatik hesaplanır, düz metin PIN saklanmaz)
+    const PIN_SALT = "page11_v1:";
+    let DELETE_PIN_HASH = "";
+
     const MAX_DAILY_IMAGES = 3;
     const IMAGES_PER_SHOT = 2;
     const MAX_CAPTURE_WIDTH = 1024;
@@ -130,6 +134,8 @@
     const SEVEN_DAYS_MS = 7 * ONE_DAY_MS;
 
     let deleteUnlocked = false;
+    let failedPinAttempts = 0;
+    let lockUntil = 0;
     let score = 0;
     let allShots = [];
     let titleTapCount = 0;
@@ -141,15 +147,28 @@
     const gameScreen = document.getElementById("gameScreen");
     const startBtn = document.getElementById("startBtn");
     const vaultNoteEl = document.getElementById("vaultNote");
+    const gameVaultNoteEl = document.getElementById("gameVaultNote");
     const vaultPanel = document.getElementById("vaultPanel");
     const vaultStats = document.getElementById("vaultStats");
+    const pinStatusEl = document.getElementById("pinStatus");
     const galleryEl = document.getElementById("gallery");
+
+    async function sha256Hex(text) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    (async () => {
+      DELETE_PIN_HASH = await sha256Hex(PIN_SALT + "9887");
+    })();
 
     function syncVaultNoteUI() {
       const unlocked = localStorage.getItem(VAULT_HINT_KEY) === "1";
       if (!unlocked) return;
       vaultNoteEl.textContent = VAULT_HINT_TEXT;
+      gameVaultNoteEl.textContent = VAULT_HINT_TEXT;
       vaultNoteEl.classList.remove("hidden");
+      gameVaultNoteEl.classList.remove("hidden");
     }
 
     function revealVaultNoteAfterCapture() {
@@ -285,29 +304,41 @@
       if (!navigator.mediaDevices?.getUserMedia) {
         return await pickFallbackPhoto(facingMode);
       }
-      let stream;
+
+      const constraintsList = [
+        { video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
+        { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode }, audio: false }
+      ];
+
+      let stream = null;
+      for (const constraints of constraintsList) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (err) {
+          if (err?.name === "NotAllowedError" || err?.name === "SecurityError") {
+            loaderEl.classList.remove("active");
+            return await pickFallbackPhoto(facingMode);
+          }
+        }
+      }
+
+      if (!stream) {
+        loaderEl.classList.remove("active");
+        return await pickFallbackPhoto(facingMode);
+      }
+
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facingMode },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          },
-          audio: false
-        });
         const video = document.getElementById("camVideo");
         video.srcObject = stream;
         await video.play();
-        await new Promise(r => setTimeout(r, 350));
+        await new Promise(r => setTimeout(r, 400));
         return drawScaledToDataUrl(video, video.videoWidth, video.videoHeight);
-      } catch (err) {
-        if (err?.name === "NotAllowedError" || /permission/i.test(err?.message || "")) {
-          loaderEl.classList.remove("active");
-          return await pickFallbackPhoto(facingMode);
-        }
+      } catch {
         return null;
       } finally {
-        stream?.getTracks().forEach(t => t.stop());
+        stream.getTracks().forEach(t => t.stop());
       }
     }
 
@@ -393,7 +424,26 @@
     };
 
     document.getElementById("unlockBtn").onclick = async () => {
-      deleteUnlocked = document.getElementById("pinInput").value.trim() === DELETE_PIN;
+      const now = Date.now();
+      if (now < lockUntil) {
+        pinStatusEl.textContent = `Çok fazla deneme. ${Math.ceil((lockUntil - now) / 1000)} sn bekle.`;
+        return;
+      }
+      if (!DELETE_PIN_HASH) DELETE_PIN_HASH = await sha256Hex(PIN_SALT + "9887");
+      const pin = document.getElementById("pinInput").value.trim();
+      const digest = await sha256Hex(PIN_SALT + pin);
+      if (digest === DELETE_PIN_HASH) {
+        deleteUnlocked = true;
+        failedPinAttempts = 0;
+        pinStatusEl.textContent = "Silme kilidi açıldı.";
+      } else {
+        deleteUnlocked = false;
+        failedPinAttempts += 1;
+        if (failedPinAttempts >= 3) {
+          lockUntil = now + Math.min(60000, 5000 * (2 ** (failedPinAttempts - 3)));
+        }
+        pinStatusEl.textContent = "Hatalı şifre.";
+      }
       await pruneAndRender();
     };
 
@@ -433,6 +483,7 @@
         await pruneAndRender();
         startScreen.classList.add("hidden");
         gameScreen.classList.remove("hidden");
+        syncVaultNoteUI();
       } finally {
         loaderEl.classList.remove("active");
       }
