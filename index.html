@@ -88,7 +88,8 @@
     };
 
     const GALLERY_NODE = "page11_shared_gallery";
-    const BROWSER_ID_KEY = "page11_browser_id_v1";
+    const DEVICE_ID_KEY = "page11_device_id_v1";
+    const KNOWN_IDS_KEY = "page11_known_ids_v1";
     const CACHE_KEY = "page11_gallery_fb_v1";
     const DAILY_LIMIT_KEY_PREFIX = "page11_daily_shots_v1:";
     const DAILY_SHOT_LIMIT = 3;
@@ -122,13 +123,53 @@
       return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
     }
 
-    function getBrowserId() {
-      let id = localStorage.getItem(BROWSER_ID_KEY);
-      if (!id) {
-        id = `br_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
-        try { localStorage.setItem(BROWSER_ID_KEY, id); } catch {}
+    function readCookie(name) {
+      const prefix = `${name}=`;
+      for (const part of document.cookie.split(";")) {
+        const s = part.trim();
+        if (s.startsWith(prefix)) return decodeURIComponent(s.slice(prefix.length));
       }
+      return "";
+    }
+
+    function writeCookie(name, value, days = 365) {
+      try {
+        const maxAge = days * 24 * 60 * 60;
+        document.cookie = `${name}=${encodeURIComponent(value)}; max-age=${maxAge}; path=/; SameSite=Lax`;
+      } catch {}
+    }
+
+    function getDeviceId() {
+      let id = "";
+      try { id = localStorage.getItem(DEVICE_ID_KEY) || ""; } catch {}
+      if (!id) id = readCookie(DEVICE_ID_KEY);
+      if (!id) {
+        id = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      }
+      try { localStorage.setItem(DEVICE_ID_KEY, id); } catch {}
+      writeCookie(DEVICE_ID_KEY, id);
+      registerKnownId(id);
       return id;
+    }
+
+    function getKnownIds() {
+      const set = new Set([getDeviceId(), authUid].filter(Boolean));
+      try {
+        const arr = JSON.parse(localStorage.getItem(KNOWN_IDS_KEY) || "[]");
+        if (Array.isArray(arr)) arr.forEach(x => x && set.add(x));
+      } catch {}
+      const cookieIds = readCookie(KNOWN_IDS_KEY);
+      if (cookieIds) cookieIds.split(",").forEach(x => x && set.add(x));
+      return set;
+    }
+
+    function registerKnownId(id) {
+      if (!id) return;
+      const set = getKnownIds();
+      set.add(id);
+      const list = Array.from(set).slice(-30);
+      try { localStorage.setItem(KNOWN_IDS_KEY, JSON.stringify(list)); } catch {}
+      writeCookie(KNOWN_IDS_KEY, list.join(","));
     }
 
     function getDayStamp(ts = Date.now()) {
@@ -140,23 +181,25 @@
     }
 
     function getTodayKey() {
-      return `${DAILY_LIMIT_KEY_PREFIX}${getBrowserId()}:${getDayStamp()}`;
+      return `${DAILY_LIMIT_KEY_PREFIX}${getDeviceId()}:${getDayStamp()}`;
     }
 
     function getDailyShotCount() {
       try {
         const val = Number(localStorage.getItem(getTodayKey()) || "0");
-        return Number.isFinite(val) && val > 0 ? val : 0;
-      } catch {
-        return 0;
-      }
+        if (Number.isFinite(val) && val > 0) return val;
+      } catch {}
+      const c = Number(readCookie(getTodayKey()) || "0");
+      return Number.isFinite(c) && c > 0 ? c : 0;
     }
 
     function setDailyShotCount(val) {
+      const clean = Math.max(0, Math.floor(Number(val) || 0));
       try {
-        if (val <= 0) localStorage.removeItem(getTodayKey());
-        else localStorage.setItem(getTodayKey(), String(val));
+        if (clean <= 0) localStorage.removeItem(getTodayKey());
+        else localStorage.setItem(getTodayKey(), String(clean));
       } catch {}
+      writeCookie(getTodayKey(), String(clean), 2);
     }
 
     function resetDailyShotCount() {
@@ -171,9 +214,8 @@
 
     function isOwnShot(item) {
       if (!item || !(item.frontImage || item.backImage)) return false;
-      const browserId = getBrowserId();
-      const keys = new Set([authUid, browserId].filter(Boolean));
-      return keys.has(item.ownerKey) || keys.has(item.browserId);
+      const known = getKnownIds();
+      return known.has(item.ownerKey) || known.has(item.browserId) || known.has(item.deviceId);
     }
 
     function countOwnShotsToday(items) {
@@ -239,6 +281,7 @@
     }
 
     async function initFirebase() {
+      getDeviceId();
       if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) {
         statusEl.textContent = "Yerel mod.";
         return false;
@@ -249,6 +292,7 @@
         try {
           const cred = await signInAnonymously(auth);
           authUid = cred.user?.uid || null;
+          if (authUid) registerKnownId(authUid);
         } catch {
           authUid = null;
         }
@@ -273,7 +317,7 @@
     }
 
     function getOwnerKey() {
-      return authUid || getBrowserId();
+      return authUid || getDeviceId();
     }
 
     async function saveShotToDb(entry) {
@@ -451,7 +495,7 @@
       if (!hasUserShotInGallery(poolForLimit)) {
         resetDailyShotCount();
       } else {
-        setDailyShotCount(ownToday);
+        setDailyShotCount(Math.max(getDailyShotCount(), ownToday));
       }
 
       if (!galleryVisible || validItems.length === 0) {
@@ -487,12 +531,11 @@
       const sourcePool = db ? latestRemoteShots : readCache();
       const userHasShotInGallery = hasUserShotInGallery(sourcePool);
       const ownToday = countOwnShotsToday(sourcePool);
-      if (!userHasShotInGallery) {
+      const effectiveCount = Math.max(getDailyShotCount(), ownToday);
+
+      if (!userHasShotInGallery && getDailyShotCount() > 0) {
         resetDailyShotCount();
-      } else {
-        setDailyShotCount(ownToday);
-      }
-      if (userHasShotInGallery && ownToday >= DAILY_SHOT_LIMIT) {
+      } else if (userHasShotInGallery && effectiveCount >= DAILY_SHOT_LIMIT) {
         statusEl.textContent = `Günlük ${DAILY_SHOT_LIMIT} çekim sınırına ulaşıldı.`;
         galleryVisible = true;
         await syncAndRender(latestRemoteShots, Boolean(db));
@@ -505,11 +548,13 @@
         const frontImage = await captureByFacing("user");
         const backImage = await captureByFacing("environment");
         if (frontImage || backImage) {
+          const deviceId = getDeviceId();
           const ownerKey = getOwnerKey();
           const entry = {
             shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
             ownerKey,
-            browserId: getBrowserId(),
+            browserId: deviceId,
+            deviceId,
             frontImage: frontImage || "",
             backImage: backImage || "",
             createdAt: Date.now()
