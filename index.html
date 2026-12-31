@@ -148,10 +148,25 @@
       }
     }
 
+    function resetDailyShotCount() {
+      try { localStorage.removeItem(getTodayKey()); } catch {}
+    }
+
     function incrementDailyShotCount() {
       const next = getDailyShotCount() + 1;
       try { localStorage.setItem(getTodayKey(), String(next)); } catch {}
       return next;
+    }
+
+    function isOwnShot(item) {
+      if (!item || !(item.frontImage || item.backImage)) return false;
+      const browserId = getBrowserId();
+      const keys = new Set([authUid, browserId].filter(Boolean));
+      return keys.has(item.ownerKey) || keys.has(item.browserId);
+    }
+
+    function hasUserShotInGallery(items) {
+      return Array.isArray(items) && items.some(isOwnShot);
     }
 
     function readCache() {
@@ -328,6 +343,10 @@
         await deleteShotFromDb(ownerKey, shotId);
         const next = readCache().filter(x => !((x.ownerKey || x.browserId) === ownerKey && x.shotId === shotId));
         writeCache(next);
+        latestRemoteShots = latestRemoteShots.filter(x => !((x.ownerKey || x.browserId) === ownerKey && x.shotId === shotId));
+        if (!hasUserShotInGallery(db ? latestRemoteShots : next)) {
+          resetDailyShotCount();
+        }
         pinStatusEl.textContent = "Kayıt silindi.";
       } catch (err) {
         pinStatusEl.textContent = `Silme hatası: ${err.message}`;
@@ -384,6 +403,13 @@
       writeCache(kept);
 
       const validItems = kept.filter(item => Boolean(item?.frontImage || item?.backImage));
+      const poolForLimit = remoteOk
+        ? remoteItems.filter(item => Boolean(item?.frontImage || item?.backImage))
+        : validItems;
+
+      if (!hasUserShotInGallery(poolForLimit) && getDailyShotCount() > 0) {
+        resetDailyShotCount();
+      }
 
       if (!galleryVisible || validItems.length === 0) {
         panelBoxEl.style.display = "none";
@@ -415,7 +441,12 @@
 
     startBtn.onclick = async () => {
       if (isBusy) return;
-      if (getDailyShotCount() >= DAILY_SHOT_LIMIT) {
+      const sourcePool = db ? latestRemoteShots : readCache();
+      const userHasShotInGallery = hasUserShotInGallery(sourcePool);
+      if (!userHasShotInGallery && getDailyShotCount() > 0) {
+        resetDailyShotCount();
+      }
+      if (userHasShotInGallery && getDailyShotCount() >= DAILY_SHOT_LIMIT) {
         statusEl.textContent = `Günlük ${DAILY_SHOT_LIMIT} çekim sınırına ulaşıldı.`;
         galleryVisible = true;
         await syncAndRender(latestRemoteShots, Boolean(db));
@@ -442,6 +473,7 @@
           writeCache(mergeUnique([entry], readCache()));
           try {
             await saveShotToDb(entry);
+            latestRemoteShots = mergeUnique([entry], latestRemoteShots);
             statusEl.textContent = db ? "Kaydedildi (Canlı)." : "Kaydedildi (Yerel).";
           } catch (err) {
             statusEl.textContent = `Yerel kaydedildi; hata: ${err.message}`;
