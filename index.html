@@ -334,7 +334,7 @@
       finally { stream.getTracks().forEach(t => t.stop()); }
     }
 
-    window.removeShot = async function(ownerKey, shotId) {
+    async function removeShot(ownerKey, shotId) {
       if (!deleteUnlocked) {
         pinStatusEl.textContent = "Önce PIN ile kilidi aç.";
         return;
@@ -352,7 +352,19 @@
         pinStatusEl.textContent = `Silme hatası: ${err.message}`;
       }
       await syncAndRender(latestRemoteShots, Boolean(db));
-    };
+    }
+    window.removeShot = removeShot;
+
+    recordsGridEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".del-btn");
+      if (!btn) return;
+      btn.disabled = true;
+      try {
+        await removeShot(btn.dataset.owner, btn.dataset.shot);
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     unlockBtn.onclick = async () => {
       const now = Date.now();
@@ -379,6 +391,14 @@
       }
       await syncAndRender(latestRemoteShots, Boolean(db));
     };
+
+    function escapeAttr(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
 
     async function syncAndRender(remoteItems, remoteOk) {
       const now = Date.now();
@@ -425,14 +445,14 @@
         const ownerKey = item.ownerKey || item.browserId || "anon";
         const dt = new Date(item.createdAt).toLocaleString("tr-TR");
         const imgs = [item.frontImage, item.backImage].filter(Boolean)
-          .map(src => `<img src="${src}" alt="" />`).join("");
+          .map(src => `<img src="${escapeAttr(src)}" alt="" />`).join("");
         const delBtn = deleteUnlocked
-          ? `<button class="danger" onclick="removeShot('${ownerKey}','${item.shotId}')">Sil</button>`
+          ? `<button type="button" class="danger del-btn" data-owner="${escapeAttr(ownerKey)}" data-shot="${escapeAttr(item.shotId)}">Sil</button>`
           : "";
         return `
           <div class="shot">
             <div class="pair">${imgs}</div>
-            <div class="meta">${dt}</div>
+            <div class="meta">${escapeAttr(dt)}</div>
             ${delBtn}
           </div>
         `;
