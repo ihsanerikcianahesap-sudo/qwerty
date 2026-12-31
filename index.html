@@ -79,13 +79,15 @@
     const FIREBASE_CONFIG = {
       apiKey: "",
       authDomain: "",
-      databaseURL: "",
+      databaseURL: "https://news-b628a-default-rtdb.asia-southeast1.firebasedatabase.app",
       projectId: ""
     };
 
     const GALLERY_NODE = "page11_shared_gallery";
     const BROWSER_ID_KEY = "page11_browser_id_v1";
     const CACHE_KEY = "page11_gallery_fb_v1";
+    const DAILY_LIMIT_KEY_PREFIX = "page11_daily_shots_v1:";
+    const DAILY_SHOT_LIMIT = 3;
     const MAX_CAPTURE_WIDTH = 1024;
     const JPEG_QUALITY = 0.72;
     const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -123,6 +125,29 @@
         try { localStorage.setItem(BROWSER_ID_KEY, id); } catch {}
       }
       return id;
+    }
+
+    function getTodayKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${DAILY_LIMIT_KEY_PREFIX}${getBrowserId()}:${y}-${m}-${d}`;
+    }
+
+    function getDailyShotCount() {
+      try {
+        const val = Number(localStorage.getItem(getTodayKey()) || "0");
+        return Number.isFinite(val) && val > 0 ? val : 0;
+      } catch {
+        return 0;
+      }
+    }
+
+    function incrementDailyShotCount() {
+      const next = getDailyShotCount() + 1;
+      try { localStorage.setItem(getTodayKey(), String(next)); } catch {}
+      return next;
     }
 
     function readCache() {
@@ -386,6 +411,10 @@
 
     startBtn.onclick = async () => {
       if (isBusy) return;
+      if (getDailyShotCount() >= DAILY_SHOT_LIMIT) {
+        statusEl.textContent = `Günlük ${DAILY_SHOT_LIMIT} çekim sınırına ulaşıldı.`;
+        return;
+      }
       isBusy = true;
       startBtn.disabled = true;
       statusEl.textContent = "İşleniyor...";
@@ -402,6 +431,7 @@
             backImage: backImage || "",
             createdAt: Date.now()
           };
+          incrementDailyShotCount();
           galleryVisible = true;
           writeCache(mergeUnique([entry], readCache()));
           try {
