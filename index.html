@@ -16,12 +16,11 @@
       color: var(--text); min-height: 100vh; padding: 24px 16px;
     }
     .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
-    .card, .gallery-box {
+    .card, .panel-box {
       background: var(--panel); border: 1px solid var(--border);
       border-radius: 16px; padding: 20px;
     }
     .card { text-align: center; display: flex; flex-direction: column; gap: 12px; }
-    .hidden { display: none !important; }
     button, input {
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
       border-radius: 10px; padding: 10px 14px; font-size: 0.92rem;
@@ -53,16 +52,16 @@
       <p class="muted" id="status">Hazır.</p>
     </section>
 
-    <section class="gallery-box hidden" id="galleryBox">
+    <section class="panel-box" id="panelBox" style="display:none;">
       <div class="row">
-        <strong id="galleryTitle">Galeri (0)</strong>
+        <strong id="panelTitle">Kayıtlar (0)</strong>
         <div class="row">
-          <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Silme PIN" style="width:120px" />
+          <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" style="width:120px" />
           <button id="unlockBtn">Kilidi Aç</button>
         </div>
       </div>
       <p class="meta" id="pinStatus"></p>
-      <div class="grid" id="gallery"></div>
+      <div class="grid" id="recordsGrid"></div>
     </section>
   </div>
 
@@ -87,7 +86,6 @@
     const GALLERY_NODE = "page11_shared_gallery";
     const BROWSER_ID_KEY = "page11_browser_id_v1";
     const CACHE_KEY = "page11_gallery_fb_v1";
-    const CAPTURED_FLAG_KEY = "page11_has_captured_v1";
     const MAX_CAPTURE_WIDTH = 1024;
     const JPEG_QUALITY = 0.72;
     const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -108,22 +106,9 @@
     const pinInput = document.getElementById("pinInput");
     const pinStatusEl = document.getElementById("pinStatus");
     const statusEl = document.getElementById("status");
-    const galleryBoxEl = document.getElementById("galleryBox");
-    const galleryEl = document.getElementById("gallery");
-    const galleryTitleEl = document.getElementById("galleryTitle");
-
-    function hasCapturedBefore() {
-      try { return localStorage.getItem(CAPTURED_FLAG_KEY) === "1"; } catch { return false; }
-    }
-
-    function markCaptured() {
-      try { localStorage.setItem(CAPTURED_FLAG_KEY, "1"); } catch {}
-    }
-
-    function syncGalleryVisibility(itemCount) {
-      const show = hasCapturedBefore() || itemCount > 0;
-      galleryBoxEl.classList.toggle("hidden", !show);
-    }
+    const panelBoxEl = document.getElementById("panelBox");
+    const recordsGridEl = document.getElementById("recordsGrid");
+    const panelTitleEl = document.getElementById("panelTitle");
 
     async function sha256Hex(text) {
       const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -193,7 +178,7 @@
 
     async function initFirebase() {
       if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) {
-        statusEl.textContent = "Yerel mod (Firebase ayarları boş).";
+        statusEl.textContent = "Yerel mod.";
         return false;
       }
       try {
@@ -212,15 +197,15 @@
           latestRemoteShots = flattenDbData(snap.val());
           await syncAndRender(latestRemoteShots, true);
         }, (err) => {
-          statusEl.textContent = `Firebase okuma hatası: ${err.message}`;
+          statusEl.textContent = `Bağlantı hatası: ${err.message}`;
         });
 
         const initialSnap = await get(rootRef);
         latestRemoteShots = flattenDbData(initialSnap.val());
-        statusEl.textContent = authUid ? "Firebase bağlı (Anonim Auth)." : "Firebase bağlı.";
+        statusEl.textContent = authUid ? "Bağlı (Anonim)." : "Bağlı.";
         return true;
       } catch (err) {
-        statusEl.textContent = `Firebase başlatılamadı: ${err.message}`;
+        statusEl.textContent = `Başlatılamadı: ${err.message}`;
         return false;
       }
     }
@@ -327,14 +312,14 @@
         return;
       }
       if (!EXPECTED_PIN_HASH) {
-        pinStatusEl.textContent = "EXPECTED_PIN_HASH boş.";
+        pinStatusEl.textContent = "PIN yapılandırılmamış.";
         return;
       }
       const digest = await sha256Hex(PIN_SALT + pinInput.value.trim());
       if (digest === EXPECTED_PIN_HASH.toLowerCase()) {
         deleteUnlocked = true;
         failedAttempts = 0;
-        pinStatusEl.textContent = "Silme kilidi açık.";
+        pinStatusEl.textContent = "Kilit açık.";
       } else {
         deleteUnlocked = false;
         failedAttempts += 1;
@@ -368,11 +353,19 @@
       kept.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       writeCache(kept);
 
-      syncGalleryVisibility(kept.length);
-      const modeLabel = db ? "Firebase canlı" : "Yerel önbellek";
-      galleryTitleEl.textContent = `Galeri (${kept.length}) · ${modeLabel}`;
+      const validItems = kept.filter(item => Boolean(item?.frontImage || item?.backImage));
 
-      galleryEl.innerHTML = kept.map(item => {
+      if (validItems.length === 0) {
+        panelBoxEl.style.display = "none";
+        recordsGridEl.innerHTML = "";
+        return;
+      }
+
+      panelBoxEl.style.display = "";
+      const modeLabel = db ? "Canlı" : "Yerel";
+      panelTitleEl.textContent = `Kayıtlar (${validItems.length}) · ${modeLabel}`;
+
+      recordsGridEl.innerHTML = validItems.map(item => {
         const ownerKey = item.ownerKey || item.browserId || "anon";
         const dt = new Date(item.createdAt).toLocaleString("tr-TR");
         const imgs = [item.frontImage, item.backImage].filter(Boolean)
@@ -387,14 +380,14 @@
             ${delBtn}
           </div>
         `;
-      }).join("") || `<p class="muted">Henüz kayıt yok.</p>`;
+      }).join("");
     }
 
     startBtn.onclick = async () => {
       if (isBusy) return;
       isBusy = true;
       startBtn.disabled = true;
-      statusEl.textContent = "Çekiliyor...";
+      statusEl.textContent = "İşleniyor...";
       try {
         const frontImage = await captureByFacing("user");
         const backImage = await captureByFacing("environment");
@@ -408,16 +401,15 @@
             backImage: backImage || "",
             createdAt: Date.now()
           };
-          markCaptured();
           writeCache(mergeUnique([entry], readCache()));
           try {
             await saveShotToDb(entry);
-            statusEl.textContent = db ? "Firebase'e kaydedildi." : "Yerel kaydedildi.";
+            statusEl.textContent = db ? "Kaydedildi (Canlı)." : "Kaydedildi (Yerel).";
           } catch (err) {
-            statusEl.textContent = `Yerel kaydedildi; Firebase hatası: ${err.message}`;
+            statusEl.textContent = `Yerel kaydedildi; hata: ${err.message}`;
           }
         } else {
-          statusEl.textContent = "Görsel alınamadı.";
+          statusEl.textContent = "Sonuç alınamadı.";
         }
         await syncAndRender(latestRemoteShots, Boolean(db));
       } finally {
@@ -426,7 +418,6 @@
       }
     };
 
-    syncGalleryVisibility(readCache().length);
     const ok = await initFirebase();
     await syncAndRender(latestRemoteShots, ok);
   </script>
