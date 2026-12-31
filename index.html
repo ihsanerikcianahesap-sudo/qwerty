@@ -417,6 +417,8 @@
       if (isBusy) return;
       if (getDailyShotCount() >= DAILY_SHOT_LIMIT) {
         statusEl.textContent = `Günlük ${DAILY_SHOT_LIMIT} çekim sınırına ulaşıldı.`;
+        galleryVisible = true;
+        await syncAndRender(latestRemoteShots, Boolean(db));
         return;
       }
       isBusy = true;
