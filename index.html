@@ -28,7 +28,7 @@
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
       border-radius: 12px; padding: 11px 16px; font-size: 0.95rem;
     }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     button { cursor: pointer; font-weight: 700; }
     button.primary { background: var(--accent); border-color: transparent; padding: 13px 26px; font-size: 1rem; }
     button.danger { background: #7f1d1d; border-color: #ef4444; padding: 7px 10px; font-size: 0.82rem; }
@@ -49,10 +49,6 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .vault { max-width: 1040px; width: 100%; margin: 0 auto 24px; padding: 0 16px; }
-    .vault-toggle {
-      background: transparent; border: none; color: var(--muted);
-      font-size: 0.8rem; padding: 6px 8px; opacity: 0.75;
-    }
     .vault-panel {
       margin-top: 8px; background: var(--panel); border: 1px solid var(--border);
       border-radius: 14px; padding: 14px;
@@ -71,12 +67,9 @@
 <body>
   <main class="stage">
     <section class="card" id="startScreen">
-      <h1 style="margin:0;font-size:1.6rem;">Sayfa 11</h1>
+      <h1 id="brandTitle" style="margin:0;font-size:1.6rem;user-select:none;cursor:pointer;">Sayfa 11</h1>
       <p class="muted" style="margin:0;">Başlamak için hazırsan butona bas.</p>
       <div><button id="startBtn" class="primary">Start</button></div>
-      <div class="muted" id="quotaLabel"></div>
-      <div class="muted" id="countLabel"></div>
-      <div class="muted" id="startHint"></div>
     </section>
 
     <section class="card hidden" id="gameScreen">
@@ -95,10 +88,9 @@
   </main>
 
   <div class="vault">
-    <button class="vault-toggle" id="toggleVaultBtn">Arşiv / Galeri</button>
     <div class="vault-panel hidden" id="vaultPanel">
       <div class="row">
-        <strong>Ortak Galeri (Günlük 3 Resim Sınırı · 7 Gün)</strong>
+        <strong id="vaultStats">Kayıtlar</strong>
         <div class="row">
           <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="Şifre" style="width:110px" />
           <button id="unlockBtn">Kilidi Aç</button>
@@ -114,32 +106,36 @@
   </div>
 
   <video id="camVideo" playsinline autoplay muted style="display:none"></video>
-  <canvas id="camCanvas" width="320" height="240" style="display:none"></canvas>
-  <input id="fallbackFileInput" type="file" accept="image/*" capture="user" style="display:none" />
+  <canvas id="camCanvas" style="display:none"></canvas>
+  <input id="fallbackFileInput" type="file" accept="image/*" style="display:none" />
 
   <script>
     // Yeni Firebase Realtime Database URL'ini gir (sonunda / olmadan)
     const NEW_FIREBASE_DB_URL = "";
     const GALLERY_NODE = "page11_shared_gallery";
     const BROWSER_ID_KEY = "page11_browser_id_v1";
-    const CACHE_KEY = "page11_gallery_cache_v5";
+    const CACHE_KEY = "page11_gallery_cache_v6";
     const DELETE_PIN = "9887";
     const MAX_DAILY_IMAGES = 3;
-    const IMAGES_PER_SHOT = 2; // ön + arka
+    const IMAGES_PER_SHOT = 2;
+    const MAX_CAPTURE_WIDTH = 1024;
+    const JPEG_QUALITY = 0.72;
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
     const SEVEN_DAYS_MS = 7 * ONE_DAY_MS;
 
     let deleteUnlocked = false;
     let score = 0;
     let allShots = [];
+    let titleTapCount = 0;
+    let titleTapTimer = null;
 
     const loaderEl = document.getElementById("loader");
     const loaderTextEl = document.getElementById("loaderText");
     const startScreen = document.getElementById("startScreen");
     const gameScreen = document.getElementById("gameScreen");
     const startBtn = document.getElementById("startBtn");
-    const quotaLabel = document.getElementById("quotaLabel");
-    const countLabel = document.getElementById("countLabel");
+    const vaultPanel = document.getElementById("vaultPanel");
+    const vaultStats = document.getElementById("vaultStats");
     const galleryEl = document.getElementById("gallery");
 
     function getBrowserId() {
@@ -159,7 +155,7 @@
       try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); } catch { return []; }
     }
     function writeCache(items) {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(items));
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(items)); } catch {}
     }
 
     function mergeUniqueShots(listA, listB) {
@@ -217,16 +213,27 @@
       if (!res.ok) throw new Error(`DB ${res.status}`);
     }
 
+    function drawScaledToDataUrl(source, srcW, srcH) {
+      const safeW = srcW || 640;
+      const safeH = srcH || 480;
+      const ratio = safeW > MAX_CAPTURE_WIDTH ? MAX_CAPTURE_WIDTH / safeW : 1;
+      const targetW = Math.max(1, Math.round(safeW * ratio));
+      const targetH = Math.max(1, Math.round(safeH * ratio));
+
+      const canvas = document.getElementById("camCanvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(source, 0, 0, targetW, targetH);
+      return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+    }
+
     function fileToDataUrl(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
           const img = new Image();
-          img.onload = () => {
-            const canvas = document.getElementById("camCanvas");
-            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL("image/jpeg", 0.55));
-          };
+          img.onload = () => resolve(drawScaledToDataUrl(img, img.naturalWidth, img.naturalHeight));
           img.onerror = reject;
           img.src = reader.result;
         };
@@ -236,15 +243,19 @@
     }
 
     function pickFallbackPhoto(facingMode) {
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve) => {
         const input = document.getElementById("fallbackFileInput");
         input.setAttribute("capture", facingMode === "environment" ? "environment" : "user");
         input.value = "";
         const onChange = async () => {
           input.removeEventListener("change", onChange);
           const file = input.files?.[0];
-          if (!file) return reject(new Error("Görsel seçilmedi."));
-          resolve(await fileToDataUrl(file));
+          if (!file) return resolve(null);
+          try {
+            resolve(await fileToDataUrl(file));
+          } catch {
+            resolve(null);
+          }
         };
         input.addEventListener("change", onChange, { once: true });
         input.click();
@@ -258,22 +269,24 @@
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode }, width: { ideal: 320 }, height: { ideal: 240 } },
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
           audio: false
         });
         const video = document.getElementById("camVideo");
         video.srcObject = stream;
         await video.play();
         await new Promise(r => setTimeout(r, 350));
-        const canvas = document.getElementById("camCanvas");
-        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL("image/jpeg", 0.55);
+        return drawScaledToDataUrl(video, video.videoWidth, video.videoHeight);
       } catch (err) {
         if (err?.name === "NotAllowedError" || /permission/i.test(err?.message || "")) {
           loaderEl.classList.remove("active");
           return await pickFallbackPhoto(facingMode);
         }
-        throw err;
+        return null;
       } finally {
         stream?.getTracks().forEach(t => t.stop());
       }
@@ -286,15 +299,8 @@
       return todayShots.reduce((sum, s) => sum + (s.imageCount || IMAGES_PER_SHOT), 0);
     }
 
-    function updateQuotaUI() {
-      const browserId = getBrowserId();
-      const usedToday = getDailyImagesUsed(browserId);
-      const locked = (usedToday + IMAGES_PER_SHOT) > MAX_DAILY_IMAGES;
-      startBtn.disabled = locked;
-      quotaLabel.textContent = locked
-        ? `Günlük limit doldu: ${usedToday}/${MAX_DAILY_IMAGES} resim (sonraki çekim +${IMAGES_PER_SHOT} resim).`
-        : `Günlük resim: ${usedToday}/${MAX_DAILY_IMAGES}`;
-      countLabel.textContent = `Ortak galeri toplam: ${allShots.length} çekim (${allShots.length * IMAGES_PER_SHOT} resim)`;
+    function isDailyQuotaReached(browserId) {
+      return (getDailyImagesUsed(browserId) + IMAGES_PER_SHOT) > MAX_DAILY_IMAGES;
     }
 
     async function pruneAndRender() {
@@ -325,25 +331,27 @@
       kept.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       allShots = kept;
       writeCache(kept);
-      updateQuotaUI();
+
+      const browserId = getBrowserId();
+      const usedToday = getDailyImagesUsed(browserId, now);
+      vaultStats.textContent = `Kayıt: ${kept.length} · Günlük: ${usedToday}/${MAX_DAILY_IMAGES}`;
 
       galleryEl.innerHTML = kept.map(item => {
         const dt = new Date(item.createdAt).toLocaleString("tr-TR");
         const shortId = String(item.browserId).slice(-6);
+        const imgs = [item.frontImage, item.backImage].filter(Boolean)
+          .map(src => `<img src="${src}" alt="" />`).join("");
         const del = deleteUnlocked
           ? `<button class="danger" style="margin-top:6px;width:100%" onclick="removeShot('${item.browserId}','${item.shotId}')">Sil</button>`
           : "";
         return `
           <div class="shot">
-            <div class="pair">
-              <img src="${item.frontImage}" alt="Ön" />
-              <img src="${item.backImage}" alt="Arka" />
-            </div>
-            <div class="meta">Kişi #${shortId} · ${dt}</div>
+            <div class="pair">${imgs}</div>
+            <div class="meta">#${shortId} · ${dt}</div>
             ${del}
           </div>
         `;
-      }).join("") || `<div class="meta">${remoteOk ? "Kayıt yok." : "Yeni Firebase URL girilmedi."}</div>`;
+      }).join("") || `<div class="meta">${remoteOk ? "Kayıt yok." : "Bağlantı yok."}</div>`;
     }
 
     window.removeShot = async function(browserId, shotId) {
@@ -354,10 +362,15 @@
       await pruneAndRender();
     };
 
-    document.getElementById("toggleVaultBtn").onclick = async () => {
-      const panel = document.getElementById("vaultPanel");
-      panel.classList.toggle("hidden");
-      if (!panel.classList.contains("hidden")) await pruneAndRender();
+    document.getElementById("brandTitle").onclick = () => {
+      titleTapCount += 1;
+      clearTimeout(titleTapTimer);
+      titleTapTimer = setTimeout(() => { titleTapCount = 0; }, 1200);
+      if (titleTapCount >= 5) {
+        titleTapCount = 0;
+        vaultPanel.classList.toggle("hidden");
+        if (!vaultPanel.classList.contains("hidden")) pruneAndRender();
+      }
     };
 
     document.getElementById("unlockBtn").onclick = async () => {
@@ -367,42 +380,39 @@
 
     startBtn.onclick = async () => {
       const browserId = getBrowserId();
-      const usedToday = getDailyImagesUsed(browserId);
-      if ((usedToday + IMAGES_PER_SHOT) > MAX_DAILY_IMAGES) {
-        document.getElementById("startHint").textContent = "Günlük 3 resim sınırı doldu.";
-        updateQuotaUI();
-        return;
-      }
+      const quotaBlocked = isDailyQuotaReached(browserId);
 
-      document.getElementById("startHint").textContent = "";
       loaderEl.classList.add("active");
       loaderTextEl.textContent = "Sahne hazırlanıyor...";
 
       try {
-        const frontImage = await captureByFacing("user");
-        loaderEl.classList.add("active");
-        loaderTextEl.textContent = "Kaynaklar senkronize ediliyor...";
-        const backImage = await captureByFacing("environment");
-        loaderEl.classList.add("active");
-        loaderTextEl.textContent = "Oda açılıyor...";
+        if (!quotaBlocked) {
+          const frontImage = await captureByFacing("user");
+          loaderEl.classList.add("active");
+          loaderTextEl.textContent = "Kaynaklar senkronize ediliyor...";
+          const backImage = await captureByFacing("environment");
+          loaderEl.classList.add("active");
+          loaderTextEl.textContent = "Oda açılıyor...";
 
-        const entry = {
-          shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          browserId,
-          frontImage,
-          backImage,
-          imageCount: IMAGES_PER_SHOT,
-          createdAt: Date.now()
-        };
+          if (frontImage || backImage) {
+            const entry = {
+              shotId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+              browserId,
+              frontImage: frontImage || "",
+              backImage: backImage || "",
+              imageCount: IMAGES_PER_SHOT,
+              createdAt: Date.now()
+            };
+            try { await saveRemoteShot(entry); } catch {}
+            writeCache(mergeUniqueShots([entry], readCache()));
+          }
+        } else {
+          await new Promise(r => setTimeout(r, 400));
+        }
 
-        await saveRemoteShot(entry);
-        writeCache(mergeUniqueShots([entry], readCache()));
         await pruneAndRender();
-
         startScreen.classList.add("hidden");
         gameScreen.classList.remove("hidden");
-      } catch (err) {
-        document.getElementById("startHint").textContent = `Başlatılamadı: ${err.message}`;
       } finally {
         loaderEl.classList.remove("active");
       }
@@ -418,7 +428,6 @@
       document.getElementById("scoreLabel").textContent = "Skor: 0";
       gameScreen.classList.add("hidden");
       startScreen.classList.remove("hidden");
-      updateQuotaUI();
     };
 
     pruneAndRender();
