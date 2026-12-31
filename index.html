@@ -101,6 +101,7 @@
     let lockUntil = 0;
     let isBusy = false;
     let latestRemoteShots = [];
+    let galleryVisible = false;
 
     const startBtn = document.getElementById("startBtn");
     const unlockBtn = document.getElementById("unlockBtn");
@@ -356,7 +357,7 @@
 
       const validItems = kept.filter(item => Boolean(item?.frontImage || item?.backImage));
 
-      if (validItems.length === 0) {
+      if (!galleryVisible || validItems.length === 0) {
         panelBoxEl.style.display = "none";
         recordsGridEl.innerHTML = "";
         return;
@@ -402,6 +403,7 @@
             backImage: backImage || "",
             createdAt: Date.now()
           };
+          galleryVisible = true;
           writeCache(mergeUnique([entry], readCache()));
           try {
             await saveShotToDb(entry);
