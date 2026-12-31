@@ -33,6 +33,9 @@
     button.primary { background: var(--accent); border-color: transparent; padding: 13px 26px; font-size: 1rem; }
     button.danger { background: #7f1d1d; border-color: #ef4444; padding: 7px 10px; font-size: 0.82rem; }
     .muted { color: var(--muted); font-size: 0.88rem; }
+    .vault-note {
+      margin: 2px 0 0; font-size: 0.8rem; color: var(--muted);
+    }
     .game-box {
       background: #0d121d; border: 1px solid var(--border); border-radius: 14px;
       padding: 20px; display: flex; flex-direction: column; gap: 12px;
@@ -70,6 +73,7 @@
       <h1 id="brandTitle" style="margin:0;font-size:1.6rem;user-select:none;cursor:pointer;">Sayfa 11</h1>
       <p class="muted" style="margin:0;">Başlamak için hazırsan butona bas.</p>
       <div><button id="startBtn" class="primary">Start</button></div>
+      <p class="vault-note hidden" id="vaultNote"></p>
     </section>
 
     <section class="card hidden" id="gameScreen">
@@ -115,6 +119,8 @@
     const GALLERY_NODE = "page11_shared_gallery";
     const BROWSER_ID_KEY = "page11_browser_id_v1";
     const CACHE_KEY = "page11_gallery_cache_v6";
+    const VAULT_HINT_KEY = "page11_vault_hint_shown_v1";
+    const VAULT_HINT_TEXT = "Galeri panelini açmak için Sayfa 11 başlığına 1,2 saniye içinde 5 kez arka arkaya tıkla.";
     const DELETE_PIN = "9887";
     const MAX_DAILY_IMAGES = 3;
     const IMAGES_PER_SHOT = 2;
@@ -134,9 +140,22 @@
     const startScreen = document.getElementById("startScreen");
     const gameScreen = document.getElementById("gameScreen");
     const startBtn = document.getElementById("startBtn");
+    const vaultNoteEl = document.getElementById("vaultNote");
     const vaultPanel = document.getElementById("vaultPanel");
     const vaultStats = document.getElementById("vaultStats");
     const galleryEl = document.getElementById("gallery");
+
+    function syncVaultNoteUI() {
+      const unlocked = localStorage.getItem(VAULT_HINT_KEY) === "1";
+      if (!unlocked) return;
+      vaultNoteEl.textContent = VAULT_HINT_TEXT;
+      vaultNoteEl.classList.remove("hidden");
+    }
+
+    function revealVaultNoteAfterCapture() {
+      try { localStorage.setItem(VAULT_HINT_KEY, "1"); } catch {}
+      syncVaultNoteUI();
+    }
 
     function getBrowserId() {
       let id = localStorage.getItem(BROWSER_ID_KEY);
@@ -405,6 +424,7 @@
             };
             try { await saveRemoteShot(entry); } catch {}
             writeCache(mergeUniqueShots([entry], readCache()));
+            revealVaultNoteAfterCapture();
           }
         } else {
           await new Promise(r => setTimeout(r, 400));
@@ -428,8 +448,10 @@
       document.getElementById("scoreLabel").textContent = "Skor: 0";
       gameScreen.classList.add("hidden");
       startScreen.classList.remove("hidden");
+      syncVaultNoteUI();
     };
 
+    syncVaultNoteUI();
     pruneAndRender();
   </script>
 </body>
