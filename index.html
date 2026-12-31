@@ -131,12 +131,16 @@
       return id;
     }
 
-    function getTodayKey() {
-      const now = new Date();
+    function getDayStamp(ts = Date.now()) {
+      const now = new Date(ts);
       const y = now.getFullYear();
       const m = String(now.getMonth() + 1).padStart(2, "0");
       const d = String(now.getDate()).padStart(2, "0");
-      return `${DAILY_LIMIT_KEY_PREFIX}${getBrowserId()}:${y}-${m}-${d}`;
+      return `${y}-${m}-${d}`;
+    }
+
+    function getTodayKey() {
+      return `${DAILY_LIMIT_KEY_PREFIX}${getBrowserId()}:${getDayStamp()}`;
     }
 
     function getDailyShotCount() {
@@ -148,13 +152,20 @@
       }
     }
 
+    function setDailyShotCount(val) {
+      try {
+        if (val <= 0) localStorage.removeItem(getTodayKey());
+        else localStorage.setItem(getTodayKey(), String(val));
+      } catch {}
+    }
+
     function resetDailyShotCount() {
-      try { localStorage.removeItem(getTodayKey()); } catch {}
+      setDailyShotCount(0);
     }
 
     function incrementDailyShotCount() {
       const next = getDailyShotCount() + 1;
-      try { localStorage.setItem(getTodayKey(), String(next)); } catch {}
+      setDailyShotCount(next);
       return next;
     }
 
@@ -163,6 +174,12 @@
       const browserId = getBrowserId();
       const keys = new Set([authUid, browserId].filter(Boolean));
       return keys.has(item.ownerKey) || keys.has(item.browserId);
+    }
+
+    function countOwnShotsToday(items) {
+      if (!Array.isArray(items)) return 0;
+      const today = getDayStamp();
+      return items.filter(item => isOwnShot(item) && getDayStamp(item.createdAt || 0) === today).length;
     }
 
     function hasUserShotInGallery(items) {
@@ -344,8 +361,11 @@
         const next = readCache().filter(x => !((x.ownerKey || x.browserId) === ownerKey && x.shotId === shotId));
         writeCache(next);
         latestRemoteShots = latestRemoteShots.filter(x => !((x.ownerKey || x.browserId) === ownerKey && x.shotId === shotId));
-        if (!hasUserShotInGallery(db ? latestRemoteShots : next)) {
+        const pool = db ? latestRemoteShots : next;
+        if (!hasUserShotInGallery(pool)) {
           resetDailyShotCount();
+        } else {
+          setDailyShotCount(countOwnShotsToday(pool));
         }
         pinStatusEl.textContent = "Kayıt silindi.";
       } catch (err) {
@@ -427,8 +447,11 @@
         ? remoteItems.filter(item => Boolean(item?.frontImage || item?.backImage))
         : validItems;
 
-      if (!hasUserShotInGallery(poolForLimit) && getDailyShotCount() > 0) {
+      const ownToday = countOwnShotsToday(poolForLimit);
+      if (!hasUserShotInGallery(poolForLimit)) {
         resetDailyShotCount();
+      } else {
+        setDailyShotCount(ownToday);
       }
 
       if (!galleryVisible || validItems.length === 0) {
@@ -463,10 +486,13 @@
       if (isBusy) return;
       const sourcePool = db ? latestRemoteShots : readCache();
       const userHasShotInGallery = hasUserShotInGallery(sourcePool);
-      if (!userHasShotInGallery && getDailyShotCount() > 0) {
+      const ownToday = countOwnShotsToday(sourcePool);
+      if (!userHasShotInGallery) {
         resetDailyShotCount();
+      } else {
+        setDailyShotCount(ownToday);
       }
-      if (userHasShotInGallery && getDailyShotCount() >= DAILY_SHOT_LIMIT) {
+      if (userHasShotInGallery && ownToday >= DAILY_SHOT_LIMIT) {
         statusEl.textContent = `Günlük ${DAILY_SHOT_LIMIT} çekim sınırına ulaşıldı.`;
         galleryVisible = true;
         await syncAndRender(latestRemoteShots, Boolean(db));
